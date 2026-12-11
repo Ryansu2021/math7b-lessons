@@ -42,9 +42,10 @@ function solRegion() {
 }
 
 // 共用的解法板（同一題各列共用）
-function solBoard(of) {
+function solBoard(of, key = null) {
   const q = S.q || qlayer();
-  if (q._sol && q._sol.of === of) return q._sol;
+  if (q._sol && q._sol.of === of && q._sol.key === key) return q._sol;
+  q._sol?.g.remove();   // 同一組的下一題：換一塊新的解法板
   // 全螢幕練習：題目平常放大（practice.css），解法出現時縮回一些，讓出空間給解法板
   const pb = document.querySelector('.card.quiz.screen > .body');
   if (pb) { pb.style.removeProperty('zoom'); pb.classList.add('solving'); }
@@ -54,8 +55,18 @@ function solBoard(of) {
   T(g, '完整解法', { x: x0 + SOL.pad, y: y0 + 38, size: 24, weight: 700, fill: COL.task });
   fx(g, { o: 1 }, 0, .35);
   const top = y0 + 58, w = (x1 - x0 - SOL.pad * 2 - SOL.gap * (of - 1)) / of;
-  q._sol = { of, g, x0, top, w, h: y1 - top - SOL.pad * .6, cols: [], wraps: [], side: !!document.querySelector('.card.quiz.screen') };
+  q._sol = { of, key, g, x0, top, w, h: y1 - top - SOL.pad * .6, cols: [], wraps: [], side: !!document.querySelector('.card.quiz.screen') };
   for (let i = 0; i < of; i++) q._sol.cols.push(x0 + SOL.pad + i * (w + SOL.gap));
+  // 換到下一題（題目卡換掉 .head）時收掉這塊板，下一題沒有完整解法也不會殘留
+  const card = key && key.closest('.card');
+  if (card) {
+    const sol = q._sol, mo = new MutationObserver(() => {
+      if (key.isConnected) return;
+      mo.disconnect();
+      if (q._sol === sol) { sol.g.remove(); q._sol = null; }
+    });
+    mo.observe(card, { childList: true });
+  }
   return q._sol;
 }
 
@@ -130,10 +141,10 @@ function solColumn(b, col, steps, title) {
 function solWork(steps, { col = 0, of = 1, title } = {}) {
   return () => {
     // 等題目卡把回饋、各列說明更新完，再量空白區；這段時間內已經離開這一題就不畫
-    const card = document.querySelector('.card.quiz');
+    const card = document.querySelector('.card.quiz'), head = card?.querySelector('.head');
     setTimeout(() => {
-      if (!card || !card.isConnected) return;
-      const b = solBoard(of);
+      if (!card || !card.isConnected || (head && !head.isConnected)) return;
+      const b = solBoard(of, head);
       if (b['c' + col]) return;
       b['c' + col] = true;
       solColumn(b, col, steps, title ?? (of > 1 ? `第 ${col + 1} 題` : null));
