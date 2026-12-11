@@ -1,0 +1,421 @@
+<!doctype html>
+<html lang="zh-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>1-2 解二元一次聯立方程式 — 國中數學七下</title>
+<link rel="stylesheet" href="../lib/engine.css">
+<link rel="expect" href="#bar" blocking="render"><!-- hold the first frame until the player exists, so the page transition can run -->
+</head>
+<body>
+<script src="../lib/engine.js"></script>
+<script src="../solve.js?v=20261211a"></script>
+<script src="../meis.js?v=20261211a"></script>
+<link rel="stylesheet" href="../practice.css?v=20261211a">
+<script src="audio/zh-TW/timings.js"></script>
+<script>
+'use strict';
+// 1-2 解二元一次聯立方程式. Beat table and decisions: books/math7b/chapters/ch02.md.
+window.MEIS_BEATS = { elim: 'left' };   // 小梅斯：薯條這一步右下角有算式，站左邊
+const CHAPTER = { number: 2, title: '1-2 解二元一次聯立方程式', minutes: 10, language: 'zh-TW', next: '../ch03/' };
+Object.assign(TRANSLATIONS.zh, { chapterNumber: '七年級下學期 · 第 1 章', chapterComplete: '1-2 完成' });
+
+const VX = '#6b46c1';    // x terms
+const VY = '#1f6fc5';    // y terms
+const CT = '#137a73';    // constants
+const SG = COL.task;     // the term to eliminate, the question
+const OK = '#2f8a4a';    // holds
+
+/* ---------- chapter drawing helpers ---------- */
+const word = (p, str, x, y, { size = 34, fill = COL.chalk, anchor = 'middle', weight = 500, o = 0 } = {}) =>
+  T(p, str, { x, y, size, fill, anchor, weight, o });
+const showAll = (els, t0, step = .1) => els.forEach((e, i) => show(e, t0 + i * step, .4));
+const pill = (p, str, x, y, color, { size = 34, w } = {}) => {
+  const g = G(p, { o: 0 }), ww = w || str.length * size + 60;
+  mk('rect', { x: x - ww / 2, y: y - size * .95, width: ww, height: size * 1.6, rx: size * .8, fill: color }, g);
+  T(g, str, { x, y: y + size * .05, size, weight: 700, fill: '#fff', anchor: 'middle' });
+  return g;
+};
+// one line of maths, each token its own colour: items 'text' | { t, fill }; hidden until shown
+const row = (p, items, x, y, size = 56, anchor = 'start') => tokens(p, items, { x, y, size, anchor, o: 0 });
+// '3x + 2y = 16' -> tokens, x terms purple, y terms blue
+const tint = s => /x/.test(s) ? VX : /y/.test(s) ? VY : null;
+const toks = str => str.split(/( [+−=] )/).filter(Boolean).map(t => tint(t) ? { t, fill: tint(t) } : t);
+const tag = (p, str, x, y, t0, size = 32) => show(word(p, str, x, y - 4, { size, fill: COL.dim, weight: 700 }), t0, .3);
+const note = (p, str, x, y, t0, opts = {}) => show(word(p, str, x, y, { size: 30, fill: SG, weight: 700, anchor: 'start', ...opts }), t0, .4);
+// the brace of a system
+function curly(p, x, top, bot, color = COL.chalk) {
+  const m = (top + bot) / 2, r = 14;
+  return path(p, `M${x + r} ${top}Q${x} ${top} ${x} ${top + r * 1.6}V${m - r}Q${x} ${m} ${x - r} ${m}Q${x} ${m} ${x} ${m + r}V${bot - r * 1.6}Q${x} ${bot} ${x + r} ${bot}`,
+    { stroke: color, 'stroke-width': 4, fill: 'none', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, { d: 0 });
+}
+// a system on the stage: two lines under a brace, numbered ① ②
+function system(p, a, b, x, y, t0, { size = 56, gap = 100, t1, lx } = {}) {
+  const A = row(p, a, x, y, size), B = row(p, b, x, y + gap, size);
+  draw(curly(p, x - 24, y - size * .95, y + gap + size * .4), t0, .5);
+  showAll(A, t0 + .2, .08); showAll(B, t1 ?? t0 + .6, .08);
+  const L = lx ?? x + Math.max(A.w, B.w) + 50;
+  tag(p, '①', L, y, t0 + .4); tag(p, '②', L, y + gap, t1 ?? t0 + .8);
+  return [A, B];
+}
+// one line of a column sum: cells [x term, op, y term, '=', constant] in columns X (terms right-aligned)
+function vline(p, cells, y, X, size = 56) {
+  return cells.map((c, i) => c === '' ? null : M(p, Array.isArray(c) ? c : [c],
+    { x: X[i], y, size, anchor: i % 2 ? 'middle' : 'end', fill: i === 0 ? VX : i === 2 ? VY : COL.chalk, o: 0 })).filter(Boolean);
+}
+const cols = x0 => [x0 + 100, x0 + 150, x0 + 270, x0 + 330, x0 + 470];
+// the operator and the rule under the second line of a column sum
+function vop(p, op, x0, y, t0, size = 56) {
+  show(M(p, [op], { x: x0 - 30, y, size, fill: SG, o: 0 }), t0, .3);
+  draw(path(p, `M${x0 - 60} ${y + 30}H${x0 + 490}`, { stroke: COL.chalk, 'stroke-width': 3 }, { d: 0 }), t0 + .2, .4);
+}
+// the same cell again in orange, laid over the first
+const hi = (p, c, i, y, X, t0, size = 56) => show(M(p, [c], { x: X[i], y, size, anchor: i % 2 ? 'middle' : 'end', fill: SG, o: 0 }), t0, .4);
+// a system inside card text
+function sysEl(a, b, size = 30) {
+  const w = document.createElement('span');
+  w.style.cssText = 'display:inline-flex;align-items:center;vertical-align:middle;margin:0 .3em;gap:.1em';
+  const br = document.createElement('span');
+  br.textContent = '{';
+  br.style.cssText = 'font-size:2.6em;line-height:1;font-weight:200;transform:scaleX(.75)';
+  const c = document.createElement('span');
+  c.style.cssText = 'display:inline-flex;flex-direction:column;gap:.15em';
+  [a, b].forEach(s => c.append(mathEl([].concat(s), size)));
+  w.append(br, c);
+  return w;
+}
+const okMark = (p, x, y, t0) => draw(path(p, `M${x - 22} ${y - 18}L${x - 6} ${y}L${x + 26} ${y - 40}`, { stroke: OK, 'stroke-width': 7, fill: 'none', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, { d: 0 }), t0, .4);
+const cross = (p, x, y, t0) => draw(path(p, `M${x - 20} ${y - 40}L${x + 20} ${y}M${x + 20} ${y - 40}L${x - 20} ${y}`, { stroke: SG, 'stroke-width': 7, fill: 'none', 'stroke-linecap': 'round' }, { d: 0 }), t0, .4);
+function coin(p, x, y, v) {
+  const g = G(p, { x, y, o: 0, s: .5 });
+  mk('circle', { r: v === 10 ? 50 : 42, fill: '#f3d98a', stroke: '#b98a1c', 'stroke-width': 4 }, g);
+  mk('circle', { r: v === 10 ? 38 : 31, fill: 'none', stroke: '#b98a1c', 'stroke-width': 2, opacity: .6 }, g);
+  T(g, String(v), { x: 0, y: 13, size: v === 10 ? 38 : 34, weight: 700, fill: '#8a6412', anchor: 'middle' });
+  return g;
+}
+function fries(p, x, y) {
+  const g = G(p, { x, y, o: 0 });
+  [-22, -8, 6, 20].forEach((dx, i) => mk('rect', { x: dx - 5, y: -46 + (i % 2) * 8, width: 10, height: 44, rx: 3, fill: '#f2c94c', stroke: '#c99a1d', 'stroke-width': 2 }, g));
+  mk('path', { d: 'M-34 -10H34L26 46H-26Z', fill: '#d9473a', stroke: '#a8322a', 'stroke-width': 3, 'stroke-linejoin': 'round' }, g);
+  return g;
+}
+function tea(p, x, y) {
+  const g = G(p, { x, y, o: 0 });
+  mk('path', { d: 'M16 -56L6 -30', stroke: COL.chalk, 'stroke-width': 4, 'stroke-linecap': 'round' }, g);
+  mk('path', { d: 'M-24 -34H24L19 44H-19Z', fill: '#e6c9a0', stroke: '#9a6b3a', 'stroke-width': 3, 'stroke-linejoin': 'round' }, g);
+  mk('path', { d: 'M-22 -14H22', stroke: '#9a6b3a', 'stroke-width': 2 }, g);
+  return g;
+}
+
+/* ---------- beats: [id, title, run(m, D), { ask }?] ---------- */
+const BEATS = [
+  ['intro', '1-2 解二元一次聯立方程式', (m, D) => {
+    const sc = G(scene), g = G(sc, { o: 0, y: 24 });
+    word(g, '七年級下學期 · 第 1 章', 800, 190, { size: 30, fill: COL.dim, o: 1 });
+    word(g, '1-2 解二元一次聯立方程式', 800, 290, { size: 84, weight: 600, o: 1 });
+    tw(g, { o: 1, y: 0 }, .2, 1.1, out);
+    const c1 = coin(sc, 260, 500, 10), c2 = coin(sc, 470, 500, 5);
+    pop(c1, m('story', .5)); pop(c2, m('story', 2.4));
+    show(M(sc, ['x 枚'], { x: 260, y: 610, size: 40, fill: VX, o: 0 }), m('story', 1.2), .4);
+    show(M(sc, ['y 枚'], { x: 470, y: 610, size: 40, fill: VY, o: 0 }), m('story', 3), .4);
+    show(word(sc, '共 15 枚', 1200, 470, { size: 30, fill: COL.dim, weight: 700, anchor: 'start' }), m('eq1', .3), .4);
+    show(word(sc, '合計 110 元', 1200, 570, { size: 30, fill: COL.dim, weight: 700, anchor: 'start' }), m('eq2', .3), .4);
+    system(sc, toks('x + y = 15'), toks('10x + 5y = 110'), 720, 480, m('eq1', 1.4), { t1: m('eq2', 1.6), lx: 1140 });
+    show(pill(sc, '二元一次聯立方程式：兩個二元一次方程式並列', 800, 790, SG, { size: 32 }), m('def', .5), .5);
+    hide(sc, D - .7, .6);
+  }],
+
+  ['common', '聯立方程式的解', (m, D) => {
+    const p = panel(0);
+    system(p, toks('x + y = 15'), toks('10x + 5y = 110'), 620, 150, .2, { size: 48, gap: 80, lx: 1050 });
+    const test = (xv, yv, y, k, l1, l2, good2, dt) => {
+      const t0 = m(k, .1);
+      showAll(row(p, [{ t: 'x = ' + xv, fill: VX }, '   ', { t: 'y = ' + yv, fill: VY }], 140, y + 40, 46), t0, .2);
+      tag(p, '①', 560, y, t0 + dt[0]); show(M(p, l1, { x: 610, y, size: 46, anchor: 'start', o: 0 }), t0 + dt[0], .4);
+      okMark(p, 1180, y + 4, t0 + dt[1]);
+      tag(p, '②', 560, y + 85, t0 + dt[2]); show(M(p, l2, { x: 610, y: y + 85, size: 46, anchor: 'start', o: 0 }), t0 + dt[2], .4);
+      (good2 ? okMark : cross)(p, 1180, y + 89, t0 + dt[3]);
+    };
+    test('7', '8', 360, 'a', ['7 + 8 = 15'], ['70 + 40 = 110'], true, [2.4, 4.6, 6.4, 9]);
+    test('10', '5', 580, 'b', ['10 + 5 = 15'], ['100 + 25 = 125'], false, [2.4, 3.6, 4.4, 7.6]);
+    show(pill(p, '兩個方程式同時成立：聯立方程式的解', 680, 810, OK, { size: 32 }), m('def', .5), .5);
+  }],
+
+  ['q1', '隨堂練習', () => { panel(0); }, { ask: done => quiz(SCREEN, [{
+    id: 'c-root', prompt: ['下面哪一組 x、y 的值，是聯立方程式', sysEl('x + y = 5', '2x − y = 7'), '的解？'],
+    build: choice([
+      [$m('x = 2'), '、', $m('y = 3')],
+      [$m('x = 4'), '、', $m('y = 1')],
+      [$m('x = 3'), '、', $m('y = −1')],
+      [$m('x = 5'), '、', $m('y = 3')],
+    ], 1, '代入：4 + 1 = 5，2 × 4 − 1 = 7，兩個方程式都成立。', [
+      '第一式 2 + 3 = 5 成立，但第二式 4 − 3 = 1，不等於 7。',
+      null,
+      '第一式 3 + (−1) = 2，不等於 5。',
+      '第二式 10 − 3 = 7 成立，但第一式 5 + 3 = 8，不等於 5。',
+    ], solWork([
+        { note: '代入第一式', m: ['x + y = 4 + 1 = 5'] },
+        { note: '代入第二式', m: ['2x − y = 8 − 1 = 7'] },
+        { t: '兩式都成立，所以 x = 4、y = 1 是解', c: COL.task },
+      ])),
+  }], done) }],
+
+  ['sub', '代入消去法', (m, D) => {
+    const p = panel(0);
+    const [A] = system(p, toks('y = 3x'), toks('x + y = 12'), 260, 180, m('eq', .2), { lx: 640 });
+    show(M(p, ['3x'], { x: A[2]._px, y: 180, size: 56, fill: SG, o: 0 }), m('sub', 1), .4);
+    note(p, '① 的 y 就是 3x，代入 ②', 760, 270, m('sub', 1.4));
+    showAll(row(p, ['x + ', { t: '3x', fill: SG }, ' = 12'], 200, 440), m('sub', 5.2), .3);
+    showAll(row(p, [{ t: '4x', fill: VX }, ' = 12'], 200, 550), m('solve', .3), .2);
+    showAll(row(p, [{ t: 'x = 3', fill: VX }], 200, 660), m('solve', 1.8), .2);
+    note(p, '代回 ①', 820, 430, m('back', .2), { fill: COL.dim });
+    showAll(row(p, ['y = 3 × 3 = ', { t: '9', fill: VY }], 820, 550), m('back', 1.8), .3);
+    showAll(row(p, [{ t: 'x = 3', fill: VX }, '   ', { t: 'y = 9', fill: VY }], 820, 660), m('back', 4.6), .3);
+    show(pill(p, '代入消去法：用代入的方式，先消去一種未知數', 760, 800, SG, { size: 30 }), m('name', .4), .5);
+  }],
+
+  ['sub2', '先移項再代入', (m, D) => {
+    const p = panel(0);
+    system(p, toks('x − 2y = 1'), toks('3x + y = 17'), 260, 180, m('eq', .5), { lx: 680 });
+    note(p, '由 ① 移項', 820, 120, m('iso', .4), { fill: COL.dim });
+    showAll(row(p, [{ t: 'x', fill: VX }, ' = 2y + 1'], 820, 200), m('iso', 4), .2);
+    tag(p, '③', 1180, 200, m('iso', 5.4));
+    note(p, '③ 代入 ②', 900, 420, m('sub', .3), { fill: COL.dim });
+    showAll(row(p, ['3', { t: '(2y + 1)', fill: SG }, ' + y = 17'], 200, 420), m('sub', .8), .3);
+    showAll(row(p, ['6y + 3 + y = 17'], 200, 520), m('solve', .3), .2);
+    showAll(row(p, ['7y = 14', '      ', { t: 'y = 2', fill: VY }], 200, 620), m('solve', 3.6), .5);
+    note(p, '代回 ③', 900, 620, m('back', .1), { fill: COL.dim });
+    showAll(row(p, ['x = 2 × 2 + 1 = ', { t: '5', fill: VX }], 200, 730), m('back', 1.4), .3);
+  }],
+
+  ['q2', '隨堂練習', () => {
+    const p = panel(0);
+    system(p, toks('y = 2x − 1'), toks('3x + 2y = 12'), 620, 260, .3, { size: 72, gap: 120 });
+  }, { ask: done => quiz(BAND, [{
+    id: 'c-sub', prompt: ['用代入消去法解畫面上的聯立方程式。'],
+    build: blanks([{ parts: ['x = ', { box: '2' }, '，y = ', { box: '3' }],
+      why: '① 代入 ②：3x + 2(2x − 1) = 12，7x = 14，x = 2；y = 2 × 2 − 1 = 3。', hint: '把 ② 的 y 換成 (2x − 1)。',
+      fx: solWork([
+        { note: '① 代入 ②', m: ['3x + 2(2x − 1) = 12'] },
+        ['3x + 4x − 2 = 12'],
+        ['7x = 14,   x = 2'],
+        { note: '代回 ①', m: ['y = 2 × 2 − 1 = 3'], ok: true },
+      ]) }]),
+  }], done) }],
+
+  ['elim', '兩式相減', (m, D) => {
+    const p = panel(0);
+    show(word(p, '設：一份薯條 x 元、一杯紅茶 y 元', 800, 110, { size: 34, weight: 600 }), m('eq', .3), .4);
+    const r1 = [fries(p, 300, 250), ...[420, 500, 580, 660].map(x => tea(p, x, 250))];
+    const r2 = [fries(p, 300, 420), tea(p, 420, 420)];
+    showAll(r1, m('eq', 4.6), .15); showAll(r2, m('eq', 8.6), .15);
+    show(word(p, '140 元', 740, 266, { size: 38, weight: 700, anchor: 'start' }), m('eq', 5.4), .4);
+    show(word(p, '50 元', 740, 436, { size: 38, weight: 700, anchor: 'start' }), m('eq', 9.4), .4);
+    const X = cols(1000);
+    showAll(vline(p, ['x', '+', '4y', '=', '140'], 266, X), m('eq', 5.8), .08);
+    showAll(vline(p, ['x', '+', 'y', '=', '50'], 436, X), m('eq', 9.8), .08);
+    tag(p, '①', 1530, 266, m('eq', 6)); tag(p, '②', 1530, 436, m('eq', 10));
+    // the same fries (and one tea) on both lines: take them away
+    [r1[0], r1[1], ...r2].forEach(e => tw(e, { o: .18 }, m('sub', .3), .6));
+    draw(path(p, 'M250 200L340 300M250 370L340 470', { stroke: SG, 'stroke-width': 5, 'stroke-linecap': 'round' }, { d: 0 }), m('pic', .3), .5);
+    showAll([500, 580, 660].map(x => tea(p, x, 600)), m('sub', 4.4), .2);
+    show(word(p, '90 元', 740, 616, { size: 38, weight: 700, fill: VY, anchor: 'start' }), m('sub', 8.4), .4);
+    vop(p, '−', 1000, 436, m('sub', 2.6));
+    showAll(vline(p, ['', '', '3y', '=', '90'], 560, X), m('sub', 4.6), .1);
+    showAll(row(p, [{ t: 'y = 30', fill: VY }], 1270, 660, 52), m('sub', 10.2), .1);
+    showAll(row(p, ['x + 30 = 50', '     ', { t: 'x = 20', fill: VX }], 760, 770, 52), m('ans', .4), .6);
+  }],
+
+  ['add', '兩式相加', (m, D) => {
+    const p = panel(0);
+    const x0 = 420, X = cols(x0);
+    tag(p, '①', x0 - 120, 220, .3); tag(p, '②', x0 - 120, 320, .5);
+    showAll(vline(p, ['3x', '+', '2y', '=', '16'], 220, X), m('eq', .3), .08);
+    showAll(vline(p, ['5x', '−', '2y', '=', '0'], 320, X), m('eq', 2.6), .08);
+    hi(p, '2y', 2, 220, X, m('look', .3)); hi(p, '2y', 2, 320, X, m('look', .3));
+    hi(p, '+', 1, 220, X, m('look', .3)); hi(p, '−', 1, 320, X, m('look', .3));
+    note(p, '互為相反數', x0 + 520, 280, m('look', .6));
+    vop(p, '+', x0, 320, m('look', 2.4));
+    showAll(vline(p, ['8x', '', '', '=', '16'], 440, X), m('look', 5), .1);
+    showAll(row(p, [{ t: 'x = 2', fill: VX }], x0 + 30, 545), m('look', 7.4), .1);
+    note(p, '代回 ①', 1180, 220, m('back', .1), { fill: COL.dim });
+    showAll(row(p, ['6 + 2y = 16'], 1180, 320, 52), m('back', 1.2), .1);
+    showAll(row(p, [{ t: 'y = 5', fill: VY }], 1180, 430, 52), m('back', 3.6), .1);
+    show(pill(p, '加減消去法：係數相同就相減，互為相反數就相加', 760, 720, SG, { size: 30 }), m('rule', .5), .5);
+  }],
+
+  ['q3', '隨堂練習', () => {
+    const p = panel(0);
+    system(p, toks('3x + y = 11'), toks('x − y = 1'), 620, 260, .3, { size: 72, gap: 120 });
+  }, { ask: done => quiz(BAND, [{
+    id: 'c-add', prompt: ['用加減消去法解畫面上的聯立方程式。'],
+    build: blanks([{ parts: ['x = ', { box: '3' }, '，y = ', { box: '2' }],
+      why: '① + ②：4x = 12，x = 3；代回 ②：3 − y = 1，y = 2。', hint: 'y 和 −y 互為相反數，兩式相加。',
+      fx: solWork([
+        { note: '① + ②，消去 y', m: ['4x = 12,   x = 3'] },
+        { note: '代回 ②', m: ['3 − y = 1'] },
+        { m: ['y = 2'], ok: true },
+      ]) }]),
+  }], done) }],
+
+  ['scale', '乘一個數再消去', (m, D) => {
+    const p = panel(0);
+    system(p, toks('5x + 2y = 16'), toks('2x + y = 7'), 240, 190, m('eq', 2.6), { lx: 640 });
+    note(p, '直接相加、相減都消不掉', 760, 240, m('why', .2));
+    note(p, '② × 2', 140, 440, m('mul', 3), { fill: COL.dim });
+    showAll(row(p, toks('4x + 2y = 14'), 290, 440), m('mul', 5), .08);
+    tag(p, '③', 690, 440, m('mul', 6));
+    const x0 = 900, X = cols(x0);
+    tag(p, '①', x0 - 100, 440, m('sub', .2)); tag(p, '③', x0 - 100, 530, m('sub', .2));
+    showAll(vline(p, ['5x', '+', '2y', '=', '16'], 440, X), m('sub', .3), .05);
+    showAll(vline(p, ['4x', '+', '2y', '=', '14'], 530, X), m('sub', .5), .05);
+    hi(p, '2y', 2, 440, X, m('sub', 1)); hi(p, '2y', 2, 530, X, m('sub', 1));
+    vop(p, '−', x0, 530, m('sub', 2.6));
+    showAll(vline(p, ['x', '', '', '=', '2'], 640, X), m('sub', 3.6), .1);
+    note(p, '代回 ②', 140, 640, m('back', .1), { fill: COL.dim });
+    showAll(row(p, ['4 + y = 7', '      ', { t: 'y = 3', fill: VY }], 290, 640, 52), m('back', 1.4), .6);
+  }],
+
+  ['scale2', '兩式都調整', (m, D) => {
+    const p = panel(0);
+    system(p, toks('2x + 3y = 12'), toks('3x − 2y = 5'), 240, 180, m('eq', .3), { lx: 640 });
+    note(p, '要消去 y', 800, 200, m('lcm', .3));
+    show(M(p, ['[3, 2] = 6'], { x: 800, y: 280, size: 52, anchor: 'start', fill: SG, o: 0 }), m('lcm', 1.6), .4);
+    const x0 = 420, X = cols(x0);
+    note(p, '① × 2', 140, 440, m('mul', .3), { fill: COL.dim }); note(p, '② × 3', 140, 540, m('mul', 4.6), { fill: COL.dim });
+    showAll(vline(p, ['4x', '+', '6y', '=', '24'], 440, X), m('mul', 1.6), .05);
+    showAll(vline(p, ['9x', '−', '6y', '=', '15'], 540, X), m('mul', 5.8), .05);
+    tag(p, '③', x0 + 540, 440, m('mul', 2)); tag(p, '④', x0 + 540, 540, m('mul', 6.2));
+    hi(p, '6y', 2, 440, X, m('add', .3)); hi(p, '6y', 2, 540, X, m('add', .3)); hi(p, '−', 1, 540, X, m('add', .3)); hi(p, '+', 1, 440, X, m('add', .3));
+    vop(p, '+', x0, 540, m('add', 2.6));
+    showAll(vline(p, ['13x', '', '', '=', '39'], 650, X), m('add', 3.6), .1);
+    showAll(row(p, [{ t: 'x = 3', fill: VX }], x0 + 580, 650), m('add', 6), .1);
+    note(p, '代回 ①', 1260, 420, m('back', .1), { fill: COL.dim });
+    showAll(row(p, ['6 + 3y = 12'], 1260, 520, 50), m('back', 1), .1);
+    showAll(row(p, [{ t: 'y = 2', fill: VY }], 1260, 620, 50), m('back', 3.4), .1);
+  }],
+
+  ['q4', '隨堂練習', () => {
+    const p = panel(0);
+    system(p, toks('3x + 2y = 7'), toks('2x − 3y = −4'), 620, 260, .3, { size: 72, gap: 120 });
+  }, { ask: done => quiz(BAND, [{
+    id: 'c-scale', prompt: ['先調整係數，再用加減消去法解畫面上的聯立方程式。'],
+    build: blanks([{ parts: ['x = ', { box: '1' }, '，y = ', { box: '2' }],
+      why: '① × 3：9x + 6y = 21，② × 2：4x − 6y = −8；相加 13x = 13，x = 1；代回 ①：3 + 2y = 7，y = 2。', hint: '要消去 y：[2, 3] = 6，① 乘以 3、② 乘以 2。',
+      fx: solWork([
+        { note: '① × 3、② × 2', m: ['9x + 6y = 21,   4x − 6y = −8'] },
+        { note: '兩式相加，消去 y', m: ['13x = 13,   x = 1'] },
+        { note: '代回 ①', m: ['3 + 2y = 7'] },
+        { m: ['y = 2'], ok: true },
+      ]) }]),
+  }], done) }],
+
+  ['tidy', '先整理再解', (m, D) => {
+    const p = panel(0);
+    system(p, [F('x', 2), ' + ', F('y', 3), ' = 2'], ['2(x + y) − 3x = 4'], 240, 180, m('eq', .5), { gap: 120, lx: 720 });
+    note(p, '① × 6', 140, 450, m('clear', .5), { fill: COL.dim });
+    showAll(row(p, toks('3x + 2y = 12'), 300, 450), m('clear', 5.4), .08);
+    tag(p, '③', 730, 450, m('clear', 6));
+    note(p, '② 去括號', 140, 560, m('open', .3), { fill: COL.dim });
+    showAll(row(p, ['2x + 2y − 3x = 4'], 300, 560), m('open', 1.2), .1);
+    showAll(row(p, toks('−x + 2y = 4'), 300, 670), m('open', 5.2), .08);
+    tag(p, '④', 730, 670, m('open', 5.8));
+    note(p, '③ − ④', 960, 450, m('sub', .3), { fill: COL.dim });
+    showAll(row(p, ['4x = 8', '      ', { t: 'x = 2', fill: VX }], 960, 560), m('sub', 3.6), .6);
+    showAll(row(p, ['−2 + 2y = 4', '    ', { t: 'y = 3', fill: VY }], 960, 670), m('ans', .3), .6);
+  }],
+
+  ['q5', '隨堂練習', () => {
+    const p = panel(0);
+    system(p, [F('x', 3), ' + ', F('y', 2), ' = 3'], toks('x − y = −1'), 620, 240, .3, { size: 72, gap: 150 });
+  }, { ask: done => quiz(BAND, [{
+    id: 'c-tidy', prompt: ['先把分數係數化成整數，再解畫面上的聯立方程式。'],
+    build: blanks([{ parts: ['x = ', { box: '3' }, '，y = ', { box: '4' }],
+      why: '① × 6：2x + 3y = 18；② × 2：2x − 2y = −2；相減 5y = 20，y = 4；x = 4 − 1 = 3。', hint: '第一式兩邊同乘以 6（2 和 3 的最小公倍數）。',
+      fx: solWork([
+        { note: '① × 6', m: ['2x + 3y = 18'] },
+        { note: '② × 2', m: ['2x − 2y = −2'] },
+        { note: '兩式相減，消去 x', m: ['5y = 20,   y = 4'] },
+        { note: '代回 ②', m: ['x = 4 − 1 = 3'], ok: true },
+      ]) }]),
+  }], done) }],
+
+  ['wrap', '重點整理', (m) => {
+    const p = panel(0);
+    const items = [
+      ['聯立方程式的解：要讓兩個方程式同時成立', 'w1', ['x = 7   y = 8   →   7 + 8 = 15     70 + 40 = 110'], OK],
+      ['代入消去法：把一個未知數用另一個表示，代入另一式', 'w2', ['y = 3x   →   x + 3x = 12'], VX],
+      ['加減消去法：係數相同相減、相反數相加，不同時先乘一個數', 'w3', ['(3x + 2y) + (5x − 2y) = 16 + 0   →   8x = 16'], VY],
+    ];
+    items.forEach(([str, mark, ex, color], i) => {
+      const g = G(p, { x: -16, y: 190 + i * 210, o: 0 });
+      mk('circle', { cx: 160, cy: -12, r: 26, fill: color }, g);
+      T(g, String(i + 1), { x: 160, y: -1, size: 30, fill: '#fff', weight: 700, anchor: 'middle' });
+      T(g, str, { x: 210, size: 34, weight: 600 });
+      M(g, ex, { x: 210, y: 82, size: 50, fill: color, anchor: 'start' });
+      tw(g, { o: 1, x: 0 }, m(mark), .6);
+    });
+  }],
+
+  ['final1', '本節練習', () => { panel(0); }, { ask: done => quiz(SCREEN, [{
+    id: 'p-solve1', prompt: ['解聯立方程式：(1)', sysEl('x = 3y − 2', '2x + y = 17'), '　(2)', sysEl('4x − 3y = −1', '2x + 3y = 13')],
+    build: blanks([
+      { parts: ['(1)  x = ', { box: '7' }, '，y = ', { box: '3' }], why: '① 代入 ②：2(3y − 2) + y = 17，7y = 21，y = 3；x = 9 − 2 = 7。', hint: '把 ② 的 x 換成 (3y − 2)。',
+      fx: solWork([
+        { note: '① 代入 ②', m: ['2(3y − 2) + y = 17'] },
+        ['7y − 4 = 17,   y = 3'],
+        { note: '代回 ①', m: ['x = 3 × 3 − 2 = 7'], ok: true },
+      ], { col: 0, of: 2 }) },
+      { parts: ['(2)  x = ', { box: '2' }, '，y = ', { box: '3' }], why: '① + ②：6x = 12，x = 2；代回 ②：4 + 3y = 13，y = 3。', hint: '−3y 和 3y 互為相反數，兩式相加。',
+      fx: solWork([
+        { note: '① + ②，消去 y', m: ['6x = 12,   x = 2'] },
+        { note: '代回 ②', m: ['4 + 3y = 13'] },
+        { m: ['y = 3'], ok: true },
+      ], { col: 1, of: 2 }) },
+    ]),
+  }], done, '本節練習 · 第 1 組，共 3 組') }],
+
+  ['final2', '本節練習', () => { panel(0); }, { ask: done => quiz(SCREEN, [{
+    id: 'p-solve2', prompt: ['解聯立方程式：(1)', sysEl('5x − 3y = 9', '2x + 4y = 14'), '　(2)', sysEl('0.5x − 0.2y = 2.2', 'x + y = 3')],
+    build: blanks([
+      { parts: ['(1)  x = ', { box: '3' }, '，y = ', { box: '2' }], why: '① × 4 + ② × 3：26x = 78，x = 3；代回 ①：15 − 3y = 9，y = 2。', hint: '要消去 y：[3, 4] = 12。',
+      fx: solWork([
+        { note: '① × 4、② × 3', m: ['20x − 12y = 36,   6x + 12y = 42'] },
+        { note: '兩式相加', m: ['26x = 78,   x = 3'] },
+        { note: '代回 ①', m: ['15 − 3y = 9,   y = 2'], ok: true },
+      ], { col: 0, of: 2 }) },
+      { parts: ['(2)  x = ', { box: '4' }, '，y = ', { box: '-1' }], why: '① × 10：5x − 2y = 22；② × 2：2x + 2y = 6；相加 7x = 28，x = 4，y = −1。', hint: '第一式先乘以 10，把小數化成整數。',
+      fx: solWork([
+        { note: '① × 10、② × 2', m: ['5x − 2y = 22,   2x + 2y = 6'] },
+        { note: '兩式相加', m: ['7x = 28,   x = 4'] },
+        { note: '代回 ②', m: ['y = 3 − 4 = −1'], ok: true },
+      ], { col: 1, of: 2 }) },
+    ]),
+  }], done, '本節練習 · 第 2 組，共 3 組') }],
+
+  ['final3', '本節練習', () => { panel(0); }, { ask: done => quiz(SCREEN, [{
+    id: 'p-plan', prompt: ['用加減消去法解', sysEl('2x + 5y = 1', '3x + 2y = 7'), '，要先消去 x，下面哪一個做法正確？'],
+    build: choice([
+      ['① × 2、② × 3，再相減'],
+      ['① × 3、② × 2，再相加'],
+      ['① × 3、② × 2，再相減'],
+      ['① × 5、② × 2，再相減'],
+    ], 2, '① × 3：6x + 15y = 3，② × 2：6x + 4y = 14，x 的係數都是 6，相減就消去 x。', [
+      '這樣得到 4x 和 9x，係數不一樣，消不掉 x。',
+      '兩式的 x 都變成 6x，係數相同要相減，相加會得到 12x。',
+      null,
+      '這樣得到 10x 和 6x，係數不一樣；① × 2、② × 5 才能消去 y。',
+    ], solWork([
+        { note: '① × 3、② × 2', m: ['6x + 15y = 3,   6x + 4y = 14'] },
+        { note: '兩式相減，消去 x', m: ['11y = −11,   y = −1'] },
+        { note: '代回 ①', m: ['2x − 5 = 1,   x = 3'], ok: true },
+      ])),
+  }], done, '本節練習 · 第 3 組，共 3 組') }],
+
+  ['finish', '完成', () => { panel(0); }, { ask: finishCard }],
+].map(([id, title, run, extra]) => ({ id, title, run, ...extra }));
+
+boot();
+</script>
+</body>
+</html>

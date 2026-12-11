@@ -1,0 +1,367 @@
+<!doctype html>
+<html lang="zh-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>1-3 應用問題 — 國中數學七下</title>
+<link rel="stylesheet" href="../lib/engine.css">
+<link rel="expect" href="#bar" blocking="render"><!-- hold the first frame until the player exists, so the page transition can run -->
+</head>
+<body>
+<script src="../lib/engine.js"></script>
+<script src="../solve.js?v=20261211a"></script>
+<script src="../meis.js?v=20261211a"></script>
+<link rel="stylesheet" href="../practice.css?v=20261211a">
+<script src="audio/zh-TW/timings.js"></script>
+<script>
+'use strict';
+// 1-3 應用問題. Beat table and decisions: books/math7b/chapters/ch03.md.
+window.MEIS_BEATS = {};
+const CHAPTER = { number: 3, title: '1-3 應用問題', minutes: 10, language: 'zh-TW' };
+Object.assign(TRANSLATIONS.zh, { chapterNumber: '七年級下學期 · 第 1 章', chapterComplete: '1-3 完成' });
+
+const VX = '#6b46c1';    // x terms
+const VY = '#1f6fc5';    // y terms
+const CT = '#137a73';    // constants
+const SG = COL.task;     // the term to eliminate, the question
+const OK = '#2f8a4a';    // holds
+
+/* ---------- chapter drawing helpers ---------- */
+const word = (p, str, x, y, { size = 34, fill = COL.chalk, anchor = 'middle', weight = 500, o = 0 } = {}) =>
+  T(p, str, { x, y, size, fill, anchor, weight, o });
+const showAll = (els, t0, step = .1) => els.forEach((e, i) => show(e, t0 + i * step, .4));
+const pill = (p, str, x, y, color, { size = 34, w } = {}) => {
+  const g = G(p, { o: 0 }), ww = w || str.length * size + 60;
+  mk('rect', { x: x - ww / 2, y: y - size * .95, width: ww, height: size * 1.6, rx: size * .8, fill: color }, g);
+  T(g, str, { x, y: y + size * .05, size, weight: 700, fill: '#fff', anchor: 'middle' });
+  return g;
+};
+// one line of maths, each token its own colour: items 'text' | { t, fill }; hidden until shown
+const row = (p, items, x, y, size = 56, anchor = 'start') => tokens(p, items, { x, y, size, anchor, o: 0 });
+// '3x + 2y = 16' -> tokens, x terms purple, y terms blue
+const tint = s => /x/.test(s) ? VX : /y/.test(s) ? VY : null;
+const toks = str => str.split(/( [+−=] )/).filter(Boolean).map(t => tint(t) ? { t, fill: tint(t) } : t);
+const tag = (p, str, x, y, t0, size = 32) => show(word(p, str, x, y - 4, { size, fill: COL.dim, weight: 700 }), t0, .3);
+const note = (p, str, x, y, t0, opts = {}) => show(word(p, str, x, y, { size: 30, fill: SG, weight: 700, anchor: 'start', ...opts }), t0, .4);
+// the brace of a system
+function curly(p, x, top, bot, color = COL.chalk) {
+  const m = (top + bot) / 2, r = 14;
+  return path(p, `M${x + r} ${top}Q${x} ${top} ${x} ${top + r * 1.6}V${m - r}Q${x} ${m} ${x - r} ${m}Q${x} ${m} ${x} ${m + r}V${bot - r * 1.6}Q${x} ${bot} ${x + r} ${bot}`,
+    { stroke: color, 'stroke-width': 4, fill: 'none', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, { d: 0 });
+}
+// a system on the stage: two lines under a brace, numbered ① ②
+function system(p, a, b, x, y, t0, { size = 56, gap = 100, t1, lx } = {}) {
+  const A = row(p, a, x, y, size), B = row(p, b, x, y + gap, size);
+  draw(curly(p, x - 24, y - size * .95, y + gap + size * .4), t0, .5);
+  showAll(A, t0 + .2, .08); showAll(B, t1 ?? t0 + .6, .08);
+  const L = lx ?? x + Math.max(A.w, B.w) + 50;
+  tag(p, '①', L, y, t0 + .4); tag(p, '②', L, y + gap, t1 ?? t0 + .8);
+  return [A, B];
+}
+// one line of a column sum: cells [x term, op, y term, '=', constant] in columns X (terms right-aligned)
+function vline(p, cells, y, X, size = 56) {
+  return cells.map((c, i) => c === '' ? null : M(p, Array.isArray(c) ? c : [c],
+    { x: X[i], y, size, anchor: i % 2 ? 'middle' : 'end', fill: i === 0 ? VX : i === 2 ? VY : COL.chalk, o: 0 })).filter(Boolean);
+}
+const cols = x0 => [x0 + 100, x0 + 150, x0 + 270, x0 + 330, x0 + 470];
+// the operator and the rule under the second line of a column sum
+function vop(p, op, x0, y, t0, size = 56) {
+  show(M(p, [op], { x: x0 - 30, y, size, fill: SG, o: 0 }), t0, .3);
+  draw(path(p, `M${x0 - 60} ${y + 30}H${x0 + 490}`, { stroke: COL.chalk, 'stroke-width': 3 }, { d: 0 }), t0 + .2, .4);
+}
+// the same cell again in orange, laid over the first
+const hi = (p, c, i, y, X, t0, size = 56) => show(M(p, [c], { x: X[i], y, size, anchor: i % 2 ? 'middle' : 'end', fill: SG, o: 0 }), t0, .4);
+// a system inside card text
+function sysEl(a, b, size = 30) {
+  const w = document.createElement('span');
+  w.style.cssText = 'display:inline-flex;align-items:center;vertical-align:middle;margin:0 .3em;gap:.1em';
+  const br = document.createElement('span');
+  br.textContent = '{';
+  br.style.cssText = 'font-size:2.6em;line-height:1;font-weight:200;transform:scaleX(.75)';
+  const c = document.createElement('span');
+  c.style.cssText = 'display:inline-flex;flex-direction:column;gap:.15em';
+  [a, b].forEach(s => c.append(mathEl([].concat(s), size)));
+  w.append(br, c);
+  return w;
+}
+const okMark = (p, x, y, t0) => draw(path(p, `M${x - 22} ${y - 18}L${x - 6} ${y}L${x + 26} ${y - 40}`, { stroke: OK, 'stroke-width': 7, fill: 'none', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, { d: 0 }), t0, .4);
+const cross = (p, x, y, t0) => draw(path(p, `M${x - 20} ${y - 40}L${x + 20} ${y}M${x + 20} ${y - 40}L${x - 20} ${y}`, { stroke: SG, 'stroke-width': 7, fill: 'none', 'stroke-linecap': 'round' }, { d: 0 }), t0, .4);
+// the problem, set in a card across the top
+function problem(p, lines, t0, { y = 110, size = 34 } = {}) {
+  const g = G(p, { o: 0 }), h = lines.length * size * 1.5 + 30;
+  mk('rect', { x: 120, y: y - size - 10, width: 1360, height: h, rx: 18, fill: '#fff', stroke: COL.faint, 'stroke-width': 2 }, g);
+  mk('rect', { x: 120, y: y - size - 10, width: 10, height: h, rx: 5, fill: SG }, g);
+  lines.forEach((s, i) => T(g, s, { x: 160, y: y + i * size * 1.5, size, weight: 500 }));
+  show(g, t0, .5);
+  return g;
+}
+const say = (p, str, x, y, t0, opts = {}) => show(word(p, str, x, y, { anchor: 'start', size: 36, weight: 600, ...opts }), t0, .4);
+const ansPill = (p, str, x, y, t0, color = OK) => show(pill(p, str, x, y, color, { size: 32 }), t0, .5);
+// a question shown big on the stage above a band card
+function boardQ(p, lines) {
+  lines.forEach((s, i) => show(word(p, s, 800, 230 + i * 100, { size: 46, weight: 500 }), .3 + i * .3, .5));
+}
+
+/* ---------- beats: [id, title, run(m, D), { ask }?] ---------- */
+const BEATS = [
+  ['intro', '1-3 應用問題', (m, D) => {
+    const sc = G(scene), g = G(sc, { o: 0, y: 24 });
+    word(g, '七年級下學期 · 第 1 章', 800, 190, { size: 30, fill: COL.dim, o: 1 });
+    word(g, '1-3 應用問題', 800, 290, { size: 90, weight: 600, o: 1 });
+    tw(g, { o: 1, y: 0 }, .2, 1.1, out);
+    const slip = (x, who, a, b, total, t0) => {
+      const c = G(sc, { o: 0, y: 16 });
+      mk('rect', { x: x - 270, y: 400, width: 540, height: 230, rx: 20, fill: '#fff', stroke: COL.faint, 'stroke-width': 2 }, c);
+      T(c, who, { x: x - 230, y: 455, size: 32, weight: 700, fill: SG });
+      T(c, `雞排 ${a} 份、珍奶 ${b} 杯`, { x: x - 230, y: 525, size: 36, weight: 500 });
+      T(c, `共 ${total} 元`, { x: x - 230, y: 590, size: 36, weight: 700 });
+      tw(c, { o: 1, y: 0 }, t0, .6, out);
+    };
+    slip(500, '小安', 2, 1, 190, m('story', .3));
+    slip(1100, '小美', 1, 2, 170, m('story', 5));
+    show(pill(sc, '一份雞排、一杯珍奶各多少元？', 800, 760, SG, { size: 34 }), m('q', .2), .5);
+    hide(sc, D - .7, .6);
+  }],
+
+  ['steps', '解題四步驟', (m, D) => {
+    const p = panel(0);
+    const step = (n, str, y, mark, color) => {
+      const g = G(p, { x: -16, y, o: 0 });
+      mk('circle', { cx: 160, cy: -12, r: 26, fill: color }, g);
+      T(g, String(n), { x: 160, y: -1, size: 30, fill: '#fff', weight: 700, anchor: 'middle' });
+      T(g, str, { x: 210, size: 36, weight: 700 });
+      tw(g, { o: 1, x: 0 }, m(mark), .5);
+    };
+    step(1, '假設未知數', 160, 's1', SG);
+    say(p, '雞排一份 x 元，珍奶一杯 y 元', 560, 160, m('s1', 2.6));
+    step(2, '列聯立方程式', 300, 's2', VX);
+    system(p, toks('2x + y = 190'), toks('x + 2y = 170'), 590, 300, m('s2', 2.4), { size: 50, gap: 80, t1: m('s2', 5.4), lx: 1000 });
+    step(3, '解聯立方程式', 520, 's3', VY);
+    note(p, '① × 2 − ②', 1060, 520, m('s3', 1), { fill: COL.dim });
+    showAll(row(p, ['3x = 210', '     ', { t: 'x = 70', fill: VX }], 560, 520, 50), m('s3', 5), .8);
+    showAll(row(p, ['70 + 2y = 170', '     ', { t: 'y = 50', fill: VY }], 560, 610, 50), m('s3', 8.4), .8);
+    step(4, '寫出答案', 740, 's4', OK);
+    say(p, '雞排一份 70 元，珍奶一杯 50 元', 560, 740, m('s4', 2.2), { fill: OK, weight: 700 });
+  }],
+
+  ['q1', '隨堂練習', () => {
+    const p = panel(0);
+    boardQ(p, ['4 人座的方桌和 6 人座的圓桌共 14 張', '總共 66 個座位，方桌、圓桌各幾張？']);
+  }, { ask: done => quiz(BAND, [{
+    id: 'c-table', prompt: ['餐廳有 4 人座的方桌和 6 人座的圓桌共 14 張，總共 66 個座位。方桌、圓桌各幾張？'],
+    build: blanks([{ parts: ['方桌 ', { box: '9' }, ' 張，圓桌 ', { box: '5' }, ' 張'],
+      why: '設方桌 x 張、圓桌 y 張：x + y = 14，4x + 6y = 66；解得 x = 9、y = 5。', hint: '桌子數：x + y = 14；座位數：4x + 6y = 66。',
+      fx: solWork([
+        { note: '設方桌 x 張、圓桌 y 張', m: ['x + y = 14,   4x + 6y = 66'] },
+        { note: '② − ① × 4', m: ['2y = 66 − 56 = 10,   y = 5'] },
+        { note: '代回 ①', m: ['x = 14 − 5 = 9'], ok: true },
+      ]) }]),
+  }], done) }],
+
+  ['total', '總和問題', (m, D) => {
+    const p = panel(0);
+    problem(p, ['小翔投進 2 分球和 3 分球共 14 顆，一共得 33 分。2 分球、3 分球各投進幾顆？'], .2);
+    say(p, '設 2 分球 x 顆，3 分球 y 顆', 160, 270, m('set', 7.4));
+    system(p, toks('x + y = 14'), toks('2x + 3y = 33'), 240, 400, m('eq', .2), { t1: m('eq', 4), lx: 640 });
+    show(word(p, '球數', 700, 396, { size: 28, fill: COL.dim, weight: 700, anchor: 'start' }), m('eq', 1), .3);
+    show(word(p, '分數', 700, 496, { size: 28, fill: COL.dim, weight: 700, anchor: 'start' }), m('eq', 4.8), .3);
+    const x0 = 1060, X = cols(x0);
+    tag(p, '②', x0 - 110, 400, m('solve', .2)); tag(p, '① × 2', x0 - 130, 490, m('solve', .2), 26);
+    showAll(vline(p, ['2x', '+', '3y', '=', '33'], 400, X), m('solve', .4), .05);
+    showAll(vline(p, ['2x', '+', '2y', '=', '28'], 490, X), m('solve', 1), .05);
+    vop(p, '−', x0, 490, m('solve', 2.4));
+    showAll(vline(p, ['', '', 'y', '=', '5'], 600, X), m('solve', 3.4), .1);
+    showAll(row(p, ['x = 14 − 5 = ', { t: '9', fill: VX }], x0 - 40, 690, 50), m('solve', 5), .3);
+    ansPill(p, '2 分球 9 顆，3 分球 5 顆', 560, 680, m('ans', .3));
+    show(M(p, ['2 × 9 + 3 × 5 = 18 + 15 = 33'], { x: 560, y: 790, size: 40, fill: COL.dim, o: 0 }), m('ans', 4.3), .4);
+  }],
+
+  ['diff', '差的關係', (m, D) => {
+    const p = panel(0);
+    problem(p, ['音樂會一樓的票比二樓每張貴 300 元，買 2 張一樓、3 張二樓共 2600 元。', '一樓、二樓的票每張各多少元？'], .2);
+    say(p, '設一樓每張 x 元，二樓每張 y 元', 160, 310, m('set', 8.5));
+    system(p, toks('x = y + 300'), toks('2x + 3y = 2600'), 240, 440, m('eq', .3), { t1: m('eq', 4), lx: 700 });
+    note(p, '① 代入 ②', 860, 330, m('solve', .3), { fill: COL.dim });
+    showAll(row(p, ['2', { t: '(y + 300)', fill: SG }, ' + 3y = 2600'], 860, 420, 50), m('solve', 3.4), .3);
+    showAll(row(p, ['5y + 600 = 2600'], 860, 510, 50), m('solve', 7.6), .2);
+    showAll(row(p, ['5y = 2000', '     ', { t: 'y = 400', fill: VY }], 860, 600, 50), m('solve', 9.6), .8);
+    showAll(row(p, ['x = 400 + 300 = ', { t: '700', fill: VX }], 860, 690, 50), m('ans', .2), .3);
+    ansPill(p, '一樓每張 700 元，二樓每張 400 元', 560, 800, m('ans', 2.2));
+  }],
+
+  ['q2', '隨堂練習', () => {
+    const p = panel(0);
+    boardQ(p, ['二人座和三人座的協力車共租 9 輛', '剛好坐滿 23 人，兩種車各幾輛？']);
+  }, { ask: done => quiz(BAND, [{
+    id: 'c-bike', prompt: ['協力車有二人座和三人座兩種，共租了 9 輛，剛好坐滿 23 人。二人座、三人座各幾輛？'],
+    build: blanks([{ parts: ['二人座 ', { box: '4' }, ' 輛，三人座 ', { box: '5' }, ' 輛'],
+      why: '設二人座 x 輛、三人座 y 輛：x + y = 9，2x + 3y = 23；解得 x = 4、y = 5。', hint: '車數：x + y = 9；人數：2x + 3y = 23。',
+      fx: solWork([
+        { note: '設二人座 x 輛、三人座 y 輛', m: ['x + y = 9,   2x + 3y = 23'] },
+        { note: '② − ① × 2', m: ['y = 23 − 18 = 5'] },
+        { note: '代回 ①', m: ['x = 9 − 5 = 4'], ok: true },
+      ]) }]),
+  }], done) }],
+
+  ['age', '年齡問題', (m, D) => {
+    const p = panel(0);
+    problem(p, ['爸爸今年 x 歲、女兒今年 y 歲。5 年前爸爸的年齡是女兒的 4 倍；', '5 年後爸爸的年齡是女兒的 2 倍多 6 歲。兩人今年各幾歲？'], .2);
+    const x0 = 140, y0 = 240, lw = 130, cw = 180, rh = 76;
+    const gr = G(p, { o: 0 });
+    mk('rect', { x: x0, y: y0, width: lw + 3 * cw, height: 3 * rh, rx: 10, fill: '#fff', stroke: COL.faint, 'stroke-width': 2 }, gr);
+    mk('path', { d: `M${x0} ${y0 + rh}H${x0 + lw + 3 * cw}M${x0} ${y0 + 2 * rh}H${x0 + lw + 3 * cw}`, stroke: COL.faint, 'stroke-width': 1.5 }, gr);
+    for (let j = 0; j < 3; j++) mk('path', { d: `M${x0 + lw + j * cw} ${y0}V${y0 + 3 * rh}`, stroke: COL.faint, 'stroke-width': 1.5 }, gr);
+    show(gr, m('table', .2), .4);
+    const cx = j => x0 + lw + j * cw + cw / 2, cy = i => y0 + i * rh + rh / 2 + 12;
+    ['5 年前', '今年', '5 年後'].forEach((s, j) => show(word(p, s, cx(j), cy(0) - 2, { size: 30, weight: 700, fill: COL.dim }), m('table', .4), .3));
+    ['爸爸', '女兒'].forEach((s, i) => show(word(p, s, x0 + lw / 2, cy(i + 1) - 2, { size: 30, weight: 700 }), m('table', .4), .3));
+    show(M(p, ['x'], { x: cx(1), y: cy(1), size: 42, fill: VX, o: 0 }), m('table', .8), .3);
+    show(M(p, ['y'], { x: cx(1), y: cy(2), size: 42, fill: VY, o: 0 }), m('table', .8), .3);
+    show(M(p, ['x − 5'], { x: cx(0), y: cy(1), size: 42, fill: VX, o: 0 }), m('table', 3), .3);
+    show(M(p, ['y − 5'], { x: cx(0), y: cy(2), size: 42, fill: VY, o: 0 }), m('table', 3), .3);
+    show(M(p, ['x + 5'], { x: cx(2), y: cy(1), size: 42, fill: VX, o: 0 }), m('table', 5.2), .3);
+    show(M(p, ['y + 5'], { x: cx(2), y: cy(2), size: 42, fill: VY, o: 0 }), m('table', 5.2), .3);
+    system(p, ['x − 5 = 4(y − 5)'], ['x + 5 = 2(y + 5) + 6'], 200, 580, m('eq', .3), { size: 48, gap: 90, t1: m('eq', 4.4), lx: 700 });
+    const xr = 1020, X = cols(xr);
+    tag(p, '整理 ②', xr - 140, 300, m('tidy', .3), 26); tag(p, '整理 ①', xr - 140, 390, m('tidy', .3), 26);
+    showAll(vline(p, ['x', '−', '2y', '=', '11'], 300, X, 50), m('tidy', 4), .05);
+    showAll(vline(p, ['x', '−', '4y', '=', '−15'], 390, X, 50), m('tidy', .6), .05);
+    vop(p, '−', xr, 390, m('solve', .3), 50);
+    showAll(vline(p, ['', '', '2y', '=', '26'], 490, X, 50), m('solve', 2), .1);
+    showAll(row(p, [{ t: 'y = 13', fill: VY }], xr + 60, 580, 48), m('solve', 4), .1);
+    showAll(row(p, ['x = 11 + 26 = ', { t: '37', fill: VX }], xr - 40, 670, 48), m('solve', 5.4), .3);
+    ansPill(p, '爸爸今年 37 歲，女兒今年 13 歲', 560, 800, m('ans', .2));
+  }],
+
+  ['q3', '隨堂練習', () => {
+    const p = panel(0);
+    boardQ(p, ['弟弟給姐姐 20 元：姐姐是弟弟的 3 倍', '姐姐給弟弟 20 元：兩人一樣多']);
+  }, { ask: done => quiz(BAND, [{
+    id: 'c-money', prompt: ['姐姐 x 元、弟弟 y 元。弟弟給姐姐 20 元，姐姐是弟弟的 3 倍；姐姐給弟弟 20 元，兩人一樣多。兩人原來各有多少元？'],
+    build: blanks([{ parts: ['姐姐 ', { box: '100' }, ' 元，弟弟 ', { box: '60' }, ' 元'],
+      why: 'x + 20 = 3(y − 20)，x − 20 = y + 20；整理得 x − 3y = −80，x − y = 40，解得 x = 100、y = 60。', hint: '弟弟給姐姐 20 元：姐姐變成 x + 20，弟弟變成 y − 20。',
+      fx: solWork([
+        { note: '列式', m: ['x + 20 = 3(y − 20),   x − 20 = y + 20'] },
+        { note: '整理', m: ['x − 3y = −80,   x − y = 40'] },
+        { note: '兩式相減', m: ['2y = 120,   y = 60'] },
+        { note: '代回', m: ['x = 60 + 40 = 100'], ok: true },
+      ]) }]),
+  }], done) }],
+
+  ['group', '分組問題', (m, D) => {
+    const p = panel(0);
+    problem(p, ['露營用了 9 頂帳篷，男生每 3 人一頂、女生每 4 人一頂，', '男女共 31 人，帳篷剛好住滿。男、女生各幾人？'], .2);
+    say(p, '設男生 x 人，女生 y 人', 160, 300, m('set', 9.3));
+    system(p, toks('x + y = 31'), [{ t: [F('x', 3)], fill: VX }, ' + ', { t: [F('y', 4)], fill: VY }, ' = 9'], 240, 420, m('eq', .3), { gap: 120, t1: m('eq', 4.6), lx: 640 });
+    show(word(p, '人數', 700, 416, { size: 28, fill: COL.dim, weight: 700, anchor: 'start' }), m('eq', 1), .3);
+    show(word(p, '帳篷數', 700, 536, { size: 28, fill: COL.dim, weight: 700, anchor: 'start' }), m('eq', 5.4), .3);
+    note(p, '② × 12', 880, 340, m('clear', .3), { fill: COL.dim });
+    showAll(row(p, toks('4x + 3y = 108'), 1040, 340, 50), m('clear', 2.6), .06);
+    note(p, '① × 3', 880, 430, m('solve', .3), { fill: COL.dim });
+    showAll(row(p, toks('3x + 3y = 93'), 1040, 430, 50), m('solve', 1), .06);
+    note(p, '相減', 880, 520, m('solve', 2.4), { fill: COL.dim });
+    showAll(row(p, [{ t: 'x = 15', fill: VX }, '     ', { t: 'y = 16', fill: VY }], 1040, 520, 50), m('solve', 3), .8);
+    ansPill(p, '男生 15 人，女生 16 人', 1180, 630, m('ans', .2));
+    const alt = G(p, { o: 0 });
+    mk('rect', { x: 140, y: 680, width: 1000, height: 150, rx: 18, fill: '#fff', stroke: COL.faint, 'stroke-width': 2, 'stroke-dasharray': '8 6' }, alt);
+    T(alt, '也可以設：男生用 a 頂、女生用 b 頂帳篷', { x: 180, y: 735, size: 30, weight: 700, fill: COL.dim });
+    M(alt, ['a + b = 9      3a + 4b = 31      a = 5    b = 4'], { x: 180, y: 800, size: 42, anchor: 'start' });
+    show(alt, m('alt', .3), .5);
+  }],
+
+  ['reason', '合理性', (m, D) => {
+    const p = panel(0);
+    problem(p, ['某社團男女共 25 人，女生人數的 2 倍比男生多 3 人。男、女生各幾人？'], m('set', .2));
+    say(p, '設男生 x 人，女生 y 人', 160, 280, m('set', 5.9));
+    system(p, toks('x + y = 25'), toks('2y = x + 3'), 240, 410, m('eq', .2), { t1: m('eq', 2.4), lx: 600 });
+    note(p, '由 ②：x = 2y − 3，代入 ①', 760, 300, m('solve', .3), { fill: COL.dim });
+    showAll(row(p, ['2y − 3 + y = 25'], 760, 400, 50), m('solve', 2.6), .2);
+    showAll(row(p, ['3y = 28'], 760, 490, 50), m('solve', 4.4), .2);
+    showAll(row(p, ['y = ', { t: [F(28, 3)], fill: SG }], 760, 600, 50), m('solve', 5.6), .3);
+    note(p, '人數一定是整數', 1060, 590, m('check', .5));
+    cross(p, 1340, 600, m('check', 2.4));
+    ansPill(p, '本題無解', 760, 760, m('ans', .1), SG);
+  }],
+
+  ['q4', '隨堂練習', () => { panel(0); }, { ask: done => quiz(SCREEN, [{
+    id: 'c-reason', prompt: ['某班男、女生共 30 人，男生比女生多 5 人。男、女生各有幾人？'],
+    build: choice([
+      ['男生 18 人、女生 12 人'],
+      ['男生 17 人、女生 13 人'],
+      ['男生 17.5 人、女生 12.5 人'],
+      ['無解'],
+    ], 3, 'x + y = 30，x − y = 5，相加得 2x = 35，x = 17.5；人數不能是小數，所以無解。', [
+      '18 − 12 = 6，男生多了 6 人，不是 5 人。',
+      '17 − 13 = 4，男生多了 4 人，不是 5 人。',
+      '算式沒錯，但人數不能是小數，不合題意。',
+      null,
+    ], solWork([
+        { note: '設男生 x 人、女生 y 人', m: ['x + y = 30,   x − y = 5'] },
+        { note: '兩式相加', m: ['2x = 35,   x = 17.5'] },
+        { t: '人數不能是小數，所以本題無解', c: COL.task },
+      ])),
+  }], done) }],
+
+  ['wrap', '重點整理', (m) => {
+    const p = panel(0);
+    const items = [
+      ['解應用問題的四個步驟', 'w1', '假設未知數 → 列聯立方程式 → 解聯立方程式 → 寫出答案', SG],
+      ['年齡、給錢問題：先用表格整理前後的變化', 'w2', ['5 年前：x − 5 = 4(y − 5)'], VX],
+      ['檢查合理性：人數、個數要是正整數，不合理就寫無解', 'w3', ['3y = 28    y = ', F(28, 3)], VY],
+    ];
+    items.forEach(([str, mark, ex, color], i) => {
+      const g = G(p, { x: -16, y: 190 + i * 210, o: 0 });
+      mk('circle', { cx: 160, cy: -12, r: 26, fill: color }, g);
+      T(g, String(i + 1), { x: 160, y: -1, size: 30, fill: '#fff', weight: 700, anchor: 'middle' });
+      T(g, str, { x: 210, size: 34, weight: 600 });
+      if (typeof ex === 'string') T(g, ex, { x: 210, y: 76, size: 36, weight: 700, fill: color });
+      else M(g, ex, { x: 210, y: 82, size: 50, fill: color, anchor: 'start' });
+      tw(g, { o: 1, x: 0 }, m(mark), .6);
+    });
+  }],
+
+  ['final1', '本節練習', () => { panel(0); }, { ask: done => quiz(SCREEN, [{
+    id: 'p-eggs', prompt: ['白色雞蛋每顆 6 元、褐色雞蛋每顆 10 元，兩種共買 15 顆，花了 118 元。兩種雞蛋各買幾顆？'],
+    build: blanks([{ parts: ['白色 ', { box: '8' }, ' 顆，褐色 ', { box: '7' }, ' 顆'],
+      why: '設白色 x 顆、褐色 y 顆：x + y = 15，6x + 10y = 118；解得 x = 8、y = 7。', hint: '顆數：x + y = 15；錢：6x + 10y = 118。',
+      fx: solWork([
+        { note: '設白色 x 顆、褐色 y 顆', m: ['x + y = 15,   6x + 10y = 118'] },
+        { note: '② − ① × 6', m: ['4y = 118 − 90 = 28,   y = 7'] },
+        { note: '代回 ①', m: ['x = 15 − 7 = 8'], ok: true },
+      ]) }]),
+  }], done, '本節練習 · 第 1 組，共 3 組') }],
+
+  ['final2', '本節練習', () => { panel(0); }, { ask: done => quiz(SCREEN, [{
+    id: 'p-spend', prompt: ['哥哥的零用錢比弟弟的 2 倍多 50 元。兩人各花了 100 元後，哥哥剩下的錢是弟弟剩下的 4 倍。兩人原來各有多少元？'],
+    build: blanks([{ parts: ['哥哥 ', { box: '400' }, ' 元，弟弟 ', { box: '175' }, ' 元'],
+      why: '設哥哥 x 元、弟弟 y 元：x = 2y + 50，x − 100 = 4(y − 100)；解得 y = 175、x = 400。', hint: '花了 100 元後：哥哥剩 x − 100，弟弟剩 y − 100。',
+      fx: solWork([
+        { note: '設哥哥 x 元、弟弟 y 元', m: ['x = 2y + 50,   x − 100 = 4(y − 100)'] },
+        { note: '① 代入 ②', m: ['2y + 50 − 100 = 4y − 400'] },
+        ['−2y = −350,   y = 175'],
+        { note: '代回 ①', m: ['x = 350 + 50 = 400'], ok: true },
+      ]) }]),
+  }], done, '本節練習 · 第 2 組，共 3 組') }],
+
+  ['final3', '本節練習', () => { panel(0); }, { ask: done => quiz(SCREEN, [{
+    id: 'p-melon', prompt: ['籃球社男生 x 人、女生 y 人，共 40 人分 7 個西瓜：男生每 4 人分一個，女生每 8 人分一個，恰好分完。下列哪一個聯立方程式正確？'],
+    build: choice([
+      [sysEl('x + y = 40', [F('x', 8), ' + ', F('y', 4), ' = 7'])],
+      [sysEl('x + y = 40', '4x + 8y = 7')],
+      [sysEl('x + y = 7', '4x + 8y = 40')],
+      [sysEl('x + y = 40', [F('x', 4), ' + ', F('y', 8), ' = 7'])],
+    ], 3, ['男生每 4 人一個，用了 ', $m(F('x', 4)), ' 個；女生每 8 人一個，用了 ', $m(F('y', 8)), ' 個；合起來 7 個。'], [
+      '男生是每 4 人分一個，男生用的西瓜是 x 除以 4，不是除以 8。',
+      '4x 是把人數乘以 4，西瓜數應該是人數除以每份的人數。',
+      'x、y 是人數，x + y 應該等於 40 人，不是 7 個西瓜。',
+      null,
+    ]),
+  }], done, '本節練習 · 第 3 組，共 3 組') }],
+
+  ['finish', '完成', () => { panel(0); }, { ask: finishCard }],
+].map(([id, title, run, extra]) => ({ id, title, run, ...extra }));
+
+boot();
+</script>
+</body>
+</html>
