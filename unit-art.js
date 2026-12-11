@@ -18,6 +18,12 @@
       Tx(285, 108, 'x', 22, '', 'middle') + Tx(285, 148, 'y', 22, '', 'middle') +
       ['0', '1', '2', '3', '4'].map((v, i) => Tx(345 + i * 55, 108, v, 22, 'a', 'middle')).join('') +
       ['8', '6', '4', '2', '0'].map((v, i) => Tx(345 + i * 55, 148, v, 22, '', 'middle')).join('')),
+    // 第 2 章 坐標: axes, a point and its dashed projections, its coordinates breathe
+    reset(P('M260 130H580', 'a') + P('M330 170V15', 'a') + P('M470 60V130', 'faint') + P('M330 60H470', 'faint') +
+      '<circle class="t" style="--k:' + (k++) + '" cx="470" cy="60" r="7" fill="currentColor"/>' + Tx(485, 50, 'P(4, 3)', 24, 'breathe', 'start')),
+    // 第 3 章 比與比例式: a : b = c : d with the outer and inner products
+    reset(Tx(420, 70, '2 : 3 = 4 : 6', 34, 'breathe', 'middle') + P('M330 85V100H510V85', 'a') + P('M372 60V45H468V60', 'a') +
+      Tx(420, 135, '2 × 6 = 3 × 4', 22, 'a', 'middle')),
     // 第 4 章 一元一次不等式: −2 < x ≤ 3 on a number line, hollow and solid ends, the inequality breathes
     reset(Tx(420, 50, '−2 < x ≤ 3', 28, 'breathe', 'middle') +
       P('M250 120H590', 'a') +

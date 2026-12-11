@@ -1,0 +1,383 @@
+<!doctype html>
+<html lang="zh-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>2-2 二元一次方程式的圖形 — 國中數學七下</title>
+<link rel="stylesheet" href="../lib/engine.css">
+<link rel="expect" href="#bar" blocking="render"><!-- hold the first frame until the player exists, so the page transition can run -->
+</head>
+<body>
+<script src="../lib/engine.js"></script>
+<script src="../solve.js?v=20261211a"></script>
+<script src="../meis.js?v=20261211a"></script>
+<link rel="stylesheet" href="../practice.css?v=20261211a">
+<script src="audio/zh-TW/timings.js"></script>
+<script>
+'use strict';
+// 2-2 二元一次方程式的圖形. Beat table and decisions: books/math7b/chapters/ch05.md.
+window.MEIS_BEATS = {};
+const CHAPTER = { number: 5, title: '2-2 二元一次方程式的圖形', minutes: 8, language: 'zh-TW', next: '../ch06/' };
+Object.assign(TRANSLATIONS.zh, { chapterNumber: '七年級下學期 · 第 2 章', chapterComplete: '2-2 完成' });
+
+const VX = '#6b46c1';    // x terms
+const VY = '#1f6fc5';    // y terms
+const CT = '#137a73';    // constants
+const SG = COL.task;     // the step to watch, questions, intersection points
+const L1 = '#2f8a4a';    // first line when two are drawn
+const L2 = '#d14b2b';    // second line
+
+/* ---------- chapter drawing helpers ---------- */
+const word = (p, str, x, y, { size = 34, fill = COL.chalk, anchor = 'middle', weight = 500, o = 0 } = {}) =>
+  T(p, str, { x, y, size, fill, anchor, weight, o });
+const showAll = (els, t0, step = .1) => els.forEach((e, i) => show(e, t0 + i * step, .4));
+const pill = (p, str, x, y, color, { size = 34, w } = {}) => {
+  const g = G(p, { o: 0 }), ww = w || str.length * size + 60;
+  mk('rect', { x: x - ww / 2, y: y - size * .95, width: ww, height: size * 1.6, rx: size * .8, fill: color }, g);
+  T(g, str, { x, y: y + size * .05, size, weight: 700, fill: '#fff', anchor: 'middle' });
+  return g;
+};
+const row = (p, items, x, y, size = 64, anchor = 'start') => tokens(p, items, { x, y, size, anchor, o: 0 });
+// an equation with its x, y and constant terms coloured: parts like ['2x', ' − ', 'y', ' = ', '4']
+const tone = s => /x/.test(s) ? VX : /y/.test(s) ? VY : /^[−-]?[\d.]+$/.test(s.trim()) ? CT : COL.chalk;
+const eqn = (p, parts, x, y, size = 56, anchor = 'start') => row(p, parts.map(s => ({ t: s, fill: tone(s) })), x, y, size, anchor);
+const neg = v => v < 0 ? '−' + (-v) : String(v);
+// a Chinese label in the text font followed by maths in the math font
+function lab(p, label, math, x, y, { size = 46, fill = COL.chalk, lf = SG } = {}) {
+  const g = G(p, { o: 0 });
+  T(g, label, { x, y: y - size * .02, size: size * .8, fill: lf, weight: 700 });
+  M(g, [math], { x: x + label.length * size * .8 + 18, y, size, fill, anchor: 'start' });
+  return g;
+}
+
+// a coordinate plane: grid, axes, numbers; returns { X, Y, g, box } in px
+function plane(p, t0, { cx = 420, cy = 470, u = 56, r = 5, nums = true } = {}) {
+  const X = v => cx + v * u, Y = v => cy - v * u, g = G(p, { o: 0 }), e = r + .6;
+  for (let v = -r; v <= r; v++) {
+    if (v) mk('path', { d: `M${X(v)} ${Y(-r)}V${Y(r)}M${X(-r)} ${Y(v)}H${X(r)}`, stroke: '#e6dfce', 'stroke-width': 1.5 }, g);
+  }
+  mk('path', { d: `M${X(-e)} ${cy}H${X(e)}M${cx} ${Y(-e)}V${Y(e)}`, stroke: COL.chalk, 'stroke-width': 3 }, g);
+  mk('path', { d: `M${X(e) - 14} ${cy - 9}L${X(e)} ${cy}L${X(e) - 14} ${cy + 9}M${cx - 9} ${Y(e) + 14}L${cx} ${Y(e)}L${cx + 9} ${Y(e) + 14}`, stroke: COL.chalk, 'stroke-width': 3, fill: 'none' }, g);
+  M(g, ['x'], { x: X(e) + 4, y: cy + 36, size: 30 });
+  M(g, ['y'], { x: cx - 26, y: Y(e) + 10, size: 30 });
+  T(g, 'O', { x: cx - 16, y: cy + 28, size: 24, fill: COL.dim, anchor: 'middle', weight: 600 });
+  if (nums) for (let v = -r; v <= r; v++) if (v) {
+    T(g, neg(v), { x: X(v), y: cy + 28, size: 20, fill: COL.dim, anchor: 'middle' });
+    T(g, neg(v), { x: cx - 12, y: Y(v) + 7, size: 20, fill: COL.dim, anchor: 'end' });
+  }
+  show(g, t0, .5);
+  return { X, Y, g, r: r + .5 };
+}
+// a point at (x, y) that pops in; optional label placed by dx, dy
+function pt(pl, p, x, y, t0, { color = SG, label, dx = 14, dy = -14, anchor = 'start', size = 26, r = 9 } = {}) {
+  const g = G(p, { x: pl.X(x), y: pl.Y(y), o: 0, s: .4 });
+  mk('circle', { cx: 0, cy: 0, r, fill: color, stroke: '#fff', 'stroke-width': 2.5 }, g);
+  pop(g, t0);
+  if (label) show(M(p, [label], { x: pl.X(x) + dx, y: pl.Y(y) + dy, size, fill: color, anchor, o: 0 }), t0 + .2, .3);
+  return g;
+}
+// the graph of ax + by = c, clipped to the plane, drawn in from one end
+function lineEq(pl, p, a, b, c, t0, { color = VX, width = 5, dur = .8, dash } = {}) {
+  const R = pl.r, P2 = [];
+  if (b) for (const x of [-R, R]) { const y = (c - a * x) / b; if (Math.abs(y) <= R + 1e-9) P2.push([x, y]); }
+  if (a) for (const y of [-R, R]) { const x = (c - b * y) / a; if (Math.abs(x) <= R + 1e-9) P2.push([x, y]); }
+  P2.sort((m, n) => m[0] - n[0] || m[1] - n[1]);
+  const [s, e] = [P2[0], P2[P2.length - 1]];
+  const ln = path(p, `M${pl.X(s[0])} ${pl.Y(s[1])}L${pl.X(e[0])} ${pl.Y(e[1])}`,
+    { stroke: color, 'stroke-width': width, 'stroke-linecap': 'round', ...(dash ? { 'stroke-dasharray': dash } : {}) }, { d: 0 });
+  draw(ln, t0, dur);
+  return ln;
+}
+// a small two-row table of solutions
+function solTable(p, xs, ys, x, y, t0, { cw = 78, rh = 62, size = 32, step = .35 } = {}) {
+  const g = G(p, { o: 0 }), w = cw * (xs.length + 1);
+  mk('path', { d: `M${x} ${y}H${x + w}M${x} ${y + rh}H${x + w}M${x} ${y + 2 * rh}H${x + w}M${x + cw} ${y}V${y + 2 * rh}`, stroke: COL.chalk, 'stroke-width': 2 }, g);
+  M(g, ['x'], { x: x + cw / 2, y: y + rh * .68, size, fill: VX });
+  M(g, ['y'], { x: x + cw / 2, y: y + rh * 1.68, size, fill: VY });
+  show(g, t0, .4);
+  const cells = xs.map((v, i) => {
+    const c = G(p, { o: 0 });
+    M(c, [neg(v)], { x: x + cw * (i + 1.5), y: y + rh * .68, size });
+    M(c, [neg(ys[i])], { x: x + cw * (i + 1.5), y: y + rh * 1.68, size });
+    show(c, t0 + .4 + i * step, .3);
+    return c;
+  });
+  return cells;
+}
+
+/* ---------- beats: [id, title, run(m, D), { ask }?] ---------- */
+const BEATS = [
+  ['intro', '2-2 二元一次方程式的圖形', (m, D) => {
+    const g = G(scene, { o: 0, y: 24 });
+    word(g, '七年級下學期 · 第 2 章', 800, 220, { size: 30, fill: COL.dim, o: 1 });
+    word(g, '2-2 二元一次方程式的圖形', 800, 320, { size: 84, weight: 600, o: 1 });
+    tw(g, { o: 1, y: 0 }, .2, 1.1, out);
+    const e = eqn(scene, ['x', ' + ', 'y', ' = ', '3'], 800, 520, 76, 'middle');
+    showAll(e, m('eq', .3), .15);
+    const q = word(scene, '每一組解 → 坐標平面上的一個點？', 800, 650, { size: 40, fill: SG, weight: 700 });
+    show(q, m('q', .5), .5);
+    [g, q, ...e].forEach(x => hide(x, D - .7, .6));
+  }],
+
+  ['table', '描出方程式的解', (m, D) => {
+    const p = panel(0);
+    const pl = plane(p, .2);
+    showAll(eqn(p, ['x', ' + ', 'y', ' = ', '3'], 1180, 210, 60, 'middle'), .4, .12);
+    const xs = [-1, 0, 1, 2, 3, 4], ys = xs.map(x => 3 - x);
+    solTable(p, xs, ys, 820, 270, m('tab', .3), { step: .9 });
+    xs.forEach((x, i) => pt(pl, p, x, ys[i], m('plot', .4) + i * .45, { color: VX }));
+    show(word(p, '把 (x, y) 當成點的坐標', 1180, 470, { size: 32, fill: COL.dim }), m('plot', .6), .4);
+    show(pill(p, '這些點排成一直線', 1180, 580, SG, { size: 32 }), m('see', 1), .5);
+  }],
+
+  ['line', '圖形是一條直線', (m, D) => {
+    const p = panel(0);
+    const pl = plane(p, 0, {});
+    [-1, 0, 1, 2, 3, 4].forEach(x => pt(pl, p, x, 3 - x, .1, { color: VX }));
+    showAll(eqn(p, ['x', ' + ', 'y', ' = ', '3'], 1180, 210, 60, 'middle'), .1, 0);
+    lineEq(pl, p, 1, 1, 3, m('line', .3), { color: VX });
+    pt(pl, p, .5, 2.5, m('more', 3), { label: '(0.5, 2.5)', dx: 16, dy: -12 });
+    show(M(p, ['0.5 + 2.5 = 3'], { x: 1180, y: 330, size: 48, fill: SG, o: 0 }), m('more', 4.5), .4);
+    show(pill(p, '二元一次方程式的圖形是一條直線', 1180, 470, VX, { size: 30 }), m('rule', .5), .5);
+    show(word(p, '直線上每一點的坐標，都是方程式的解', 1180, 560, { size: 30, weight: 600 }), m('rule', 4.5), .5);
+  }],
+
+  ['q1', '隨堂練習', () => { panel(0); }, { ask: done => quiz(SCREEN, [{
+    id: 'c-online', prompt: ['下面哪一個點在 x + y = 3 的圖形上？'],
+    build: choice([
+      [$m('(1, 3)')],
+      [$m('(2, 2)')],
+      [$m('(−2, 5)')],
+      [$m('(4, 1)')],
+    ], 2, '代入 x = −2、y = 5：−2 + 5 = 3，成立，所以 (−2, 5) 在圖形上。', [
+      '1 + 3 = 4，不等於 3。',
+      '2 + 2 = 4，不等於 3。',
+      null,
+      '4 + 1 = 5，不等於 3。',
+    ], solWork([
+      { note: '代入 x = −2、y = 5', m: ['(−2) + 5 = 3'] },
+      { note: '成立，所以在圖形上', m: ['(−2, 5)'], ok: true },
+    ])),
+  }], done) }],
+
+  ['twopts', '兩點畫出直線', (m, D) => {
+    const p = panel(0);
+    const pl = plane(p, .2);
+    show(pill(p, '兩點決定一直線：只要找兩組解', 1180, 200, SG, { size: 30 }), m('two', .3), .5);
+    showAll(eqn(p, ['2x', ' − ', 'y', ' = ', '4'], 1180, 320, 60, 'middle'), m('eq', .2), .12);
+    show(M(p, ['x = 0 → y = −4'], { x: 1180, y: 420, size: 46, o: 0 }), m('a', .2), .4);
+    show(M(p, ['x = 2 → y = 0'], { x: 1180, y: 500, size: 46, o: 0 }), m('b', .2), .4);
+    pt(pl, p, 0, -4, m('a', 1), { label: '(0, −4)', dx: 16, dy: 8 });
+    pt(pl, p, 2, 0, m('b', 1), { label: '(2, 0)', dx: 12, dy: -16 });
+    lineEq(pl, p, 2, -1, 4, m('draw', 1), { color: VX });
+  }],
+
+  ['intercept', '與兩軸的交點', (m, D) => {
+    const p = panel(0);
+    const pl = plane(p, .2);
+    showAll(eqn(p, ['3x', ' + ', '2y', ' = ', '6'], 1180, 200, 60, 'middle'), m('eq', .2), .12);
+    show(word(p, 'x 軸上：y = 0', 1180, 290, { size: 32, fill: SG, weight: 700 }), m('xa', .3), .4);
+    show(M(p, ['3x = 6,  x = 2'], { x: 1180, y: 360, size: 46, o: 0 }), m('xa', 3.5), .4);
+    pt(pl, p, 2, 0, m('xa', 6), { label: '(2, 0)', dx: 14, dy: -16 });
+    show(word(p, 'y 軸上：x = 0', 1180, 450, { size: 32, fill: SG, weight: 700 }), m('ya', .3), .4);
+    show(M(p, ['2y = 6,  y = 3'], { x: 1180, y: 520, size: 46, o: 0 }), m('ya', 3.5), .4);
+    pt(pl, p, 0, 3, m('ya', 6), { label: '(0, 3)', dx: -42, dy: -10, anchor: 'end' });
+    lineEq(pl, p, 3, 2, 6, m('draw', .3), { color: VX });
+    const q3 = G(p, { o: 0 });
+    mk('rect', { x: pl.X(-5), y: pl.Y(0), width: 5 * 56, height: 5 * 56, fill: SG, 'fill-opacity': .1 }, q3);
+    T(q3, '第三象限', { x: pl.X(-2.5), y: pl.Y(-2.5) + 10, size: 30, fill: SG, anchor: 'middle', weight: 700 });
+    show(q3, m('quad', .3), .5);
+    show(pill(p, '不通過第三象限', 1180, 640, SG, { size: 30 }), m('quad', 1), .5);
+  }],
+
+  ['q2', '隨堂練習', () => { panel(0); }, { ask: done => quiz(BAND, [{
+    id: 'c-axes', prompt: ['求 x − 2y = 4 的圖形與兩軸的交點。'],
+    build: blanks([
+      { parts: ['與 x 軸交於 (', { box: '4' }, ', 0)'], why: 'x 軸上 y = 0：x − 0 = 4，x = 4。', hint: 'x 軸上的點，y 坐標是 0。',
+        fx: solWork([
+          { note: 'x 軸上，代入 y = 0', m: ['x − 2 × 0 = 4'] },
+          { m: ['x = 4'], ok: true },
+        ], { col: 0, of: 2 }) },
+      { parts: ['與 y 軸交於 (0, ', { box: '-2' }, ')'], why: 'y 軸上 x = 0：−2y = 4，y = −2。', hint: 'y 軸上的點，x 坐標是 0。',
+        fx: solWork([
+          { note: 'y 軸上，代入 x = 0', m: ['0 − 2y = 4'] },
+          { note: '兩邊同除以 −2', m: ['y = −2'], ok: true },
+        ], { col: 1, of: 2 }) },
+    ]),
+  }], done) }],
+
+  ['special', '水平線與鉛直線', (m, D) => {
+    const p = panel(0);
+    const pl = plane(p, .2);
+    show(M(p, ['y = 2'], { x: 900, y: 220, size: 56, fill: VY, anchor: 'start', o: 0 }), m('y', .3), .4);
+    show(M(p, ['0x + y = 2'], { x: 1080, y: 220, size: 44, fill: COL.dim, anchor: 'start', o: 0 }), m('y', 2.5), .4);
+    [-3, 0, 3].forEach((x, i) => pt(pl, p, x, 2, m('y', 5) + i * .4, { color: VY }));
+    lineEq(pl, p, 0, 1, 2, m('ly', .3), { color: VY });
+    show(word(p, '水平線：和 y 軸垂直', 900, 300, { size: 32, weight: 700, anchor: 'start' }), m('ly', 1), .4);
+    show(M(p, ['x = −3'], { x: 900, y: 430, size: 56, fill: VX, anchor: 'start', o: 0 }), m('x', .3), .4);
+    lineEq(pl, p, 1, 0, -3, m('x', 2.5), { color: VX });
+    pt(pl, p, -3, 0, m('x', 2), { color: VX });
+    show(word(p, '鉛直線：和 x 軸垂直', 900, 510, { size: 32, weight: 700, anchor: 'start' }), m('x', 3), .4);
+    show(word(p, 'y = 0 就是 x 軸，x = 0 就是 y 軸', 900, 640, { size: 36, fill: SG, weight: 700, anchor: 'start' }), m('axes', .5), .5);
+  }],
+
+  ['q3', '隨堂練習', () => { panel(0); }, { ask: done => quiz(SCREEN, [{
+    id: 'c-vert', prompt: ['通過 (4, −1) 而且和 x 軸垂直的直線，方程式是哪一個？'],
+    build: choice([
+      [$m('y = −1')],
+      [$m('x = 4')],
+      [$m('x = −1')],
+      [$m('y = 4')],
+    ], 1, '和 x 軸垂直的是鉛直線，線上每一點的 x 坐標都是 4：x = 4。', [
+      'y = −1 是水平線，和 y 軸垂直。',
+      null,
+      '鉛直線上的 x 坐標都和 (4, −1) 的 x 坐標一樣，是 4。',
+      'y = 4 是水平線，也不通過 (4, −1)。',
+    ]),
+  }], done) }],
+
+  ['onLine', '點在圖形上', (m, D) => {
+    const p = panel(0);
+    show(word(p, '點在圖形上 → 坐標是方程式的解', 800, 180, { size: 38, weight: 700 }), .3, .5);
+    showAll(eqn(p, ['2x', ' + ', 'b', 'y', ' = ', '8'], 560, 310, 64, 'middle'), m('eq', .3), .12);
+    show(lab(p, '通過', '(3, −2)', 900, 310, { size: 50, fill: SG }), m('eq', 2.5), .4);
+    show(M(p, ['2 × 3 + b × (−2) = 8'], { x: 800, y: 420, size: 56, o: 0 }), m('sub', .5), .5);
+    show(M(p, ['6 − 2b = 8'], { x: 800, y: 510, size: 56, o: 0 }), m('solve', .3), .4);
+    show(M(p, ['−2b = 2'], { x: 800, y: 590, size: 56, o: 0 }), m('solve', 2.4), .4);
+    show(M(p, ['b = −1'], { x: 800, y: 670, size: 60, fill: SG, o: 0 }), m('solve', 4), .4);
+    show(pill(p, '通過原點 (0, 0) → 常數項是 0', 800, 770, CT, { size: 30 }), m('origin', .5), .5);
+  }],
+
+  ['q4', '隨堂練習', () => { panel(0); }, { ask: done => quiz(SCREEN, [{
+    id: 'c-coef', prompt: ['用代入求出未知數。'],
+    build: blanks([
+      { parts: ['(−2, 3) 在 ax + 2y = 10 的圖形上，a = ', { box: '-2' }], why: '代入：−2a + 6 = 10，−2a = 4，a = −2。', hint: '把 x = −2、y = 3 代入。',
+        fx: solWork([
+          { note: '代入 x = −2、y = 3', m: ['a × (−2) + 2 × 3 = 10'] },
+          ['−2a = 4'],
+          { m: ['a = −2'], ok: true },
+        ], { col: 0, of: 2 }) },
+      { parts: ['4x − y = k − 1 的圖形通過原點，k = ', { box: '1' }], why: '代入 (0, 0)：0 = k − 1，k = 1。', hint: '原點是 (0, 0)。',
+        fx: solWork([
+          { note: '代入 x = 0、y = 0', m: ['4 × 0 − 0 = k − 1'] },
+          ['0 = k − 1'],
+          { m: ['k = 1'], ok: true },
+        ], { col: 1, of: 2 }) },
+    ]),
+  }], done) }],
+
+  ['intersect', '交點與聯立方程式', (m, D) => {
+    const p = panel(0);
+    const pl = plane(p, .2);
+    showAll(eqn(p, ['x', ' + ', 'y', ' = ', '5'], 900, 220, 52), m('eq', .3), .1);
+    showAll(eqn(p, ['2x', ' − ', 'y', ' = ', '1'], 900, 300, 52), m('eq', 1.8), .1);
+    const k1 = path(p, 'M850 205H880', { stroke: L1, 'stroke-width': 8, 'stroke-linecap': 'round' }, { o: 0 });
+    const k2 = path(p, 'M850 285H880', { stroke: L2, 'stroke-width': 8, 'stroke-linecap': 'round' }, { o: 0 });
+    show(k1, m('l1', 0), .3); show(k2, m('l2', 0), .3);
+    lineEq(pl, p, 1, 1, 5, m('l1', 0), { color: L1, dur: .6 });
+    lineEq(pl, p, 2, -1, 1, m('l2', 0), { color: L2, dur: .6 });
+    pt(pl, p, 2, 3, m('pt', .5), { label: '(2, 3)', dx: 18, dy: 8, size: 30 });
+    show(M(p, ['2 + 3 = 5'], { x: 900, y: 420, size: 46, anchor: 'start', o: 0 }), m('check', 1.5), .4);
+    show(word(p, '✓', 1180, 414, { size: 40, fill: L1, weight: 700 }), m('check', 2), .3);
+    show(M(p, ['2 × 2 − 3 = 1'], { x: 900, y: 500, size: 46, anchor: 'start', o: 0 }), m('check', 3.5), .4);
+    show(word(p, '✓', 1240, 494, { size: 40, fill: L1, weight: 700 }), m('check', 4), .3);
+    show(pill(p, '交點坐標 = 聯立方程式的解', 1150, 630, SG, { size: 32 }), m('rule', .5), .5);
+  }],
+
+  ['cases', '平行與重合', (m, D) => {
+    const p = panel(0);
+    const a = plane(p, .2, { cx: 420, cy: 430, u: 36, r: 5, nums: false });
+    const b = plane(p, .2, { cx: 1180, cy: 430, u: 36, r: 5, nums: false });
+    lineEq(a, p, 1, 1, 1, m('par', 1), { color: L1, dur: .6 });
+    lineEq(a, p, 1, 1, 4, m('par', 3), { color: L2, dur: .6 });
+    show(M(p, ['x + y = 1'], { x: a.X(-5.4), y: 205, size: 34, fill: L1, anchor: 'start', o: 0 }), m('par', 1.3), .4);
+    show(M(p, ['x + y = 4'], { x: a.X(1.2), y: 205, size: 34, fill: L2, anchor: 'start', o: 0 }), m('par', 3.3), .4);
+    show(pill(p, '平行：沒有交點 → 無解', 420, 740, L2, { size: 30 }), m('par', 6), .5);
+    lineEq(b, p, 1, 1, 2, m('same', 2.5), { color: L1, width: 10, dur: .6 });
+    lineEq(b, p, 2, 2, 4, m('same', 6), { color: L2, width: 4, dur: .6, dash: '14 10' });
+    show(M(p, ['x + y = 2'], { x: b.X(-5.4), y: 205, size: 34, fill: L1, anchor: 'start', o: 0 }), m('same', 2.8), .4);
+    show(M(p, ['2x + 2y = 4'], { x: b.X(.8), y: 205, size: 34, fill: L2, anchor: 'start', o: 0 }), m('same', 6.3), .4);
+    show(pill(p, '重合：同一條 → 無限多組解', 1180, 740, L1, { size: 30 }), m('same', 9), .5);
+  }],
+
+  ['area', '圍成的面積', (m, D) => {
+    const p = panel(0);
+    const pl = plane(p, .2, { cx: 330, cy: 480, u: 46, r: 6 });
+    showAll(eqn(p, ['x', ' + ', 'y', ' = ', '6'], 900, 200, 50), m('eq', .3), .1);
+    showAll(eqn(p, ['x', ' − ', 'y', ' = ', '2'], 900, 270, 50), m('eq', 1.5), .1);
+    lineEq(pl, p, 1, 1, 6, m('eq', .3), { color: L1, dur: .6 });
+    lineEq(pl, p, 1, -1, 2, m('eq', 1.5), { color: L2, dur: .6 });
+    const tri = path(p, `M${pl.X(2)} ${pl.Y(0)}L${pl.X(6)} ${pl.Y(0)}L${pl.X(4)} ${pl.Y(2)}Z`, { fill: SG, stroke: 'none' }, { o: 0 });
+    tw(tri, { o: .25 }, m('eq', 4), .6);
+    pt(pl, p, 2, 0, m('base', .3), { color: L2 });
+    pt(pl, p, 6, 0, m('base', 1), { color: L1 });
+    show(lab(p, '底', '6 − 2 = 4', 900, 380), m('base', 2), .4);
+    pt(pl, p, 4, 2, m('top', 2.5), { label: '(4, 2)', dx: 18, dy: 4 });
+    const h = path(p, `M${pl.X(4)} ${pl.Y(2)}V${pl.Y(0)}`, { stroke: SG, 'stroke-width': 3, 'stroke-dasharray': '8 6' }, { o: 0 });
+    show(h, m('top', 3), .4);
+    show(lab(p, '高', '2', 900, 460), m('top', 3.2), .4);
+    show(lab(p, '面積', '4 × 2 ÷ 2 = 4', 900, 560, { size: 52, fill: SG }), m('area', .3), .5);
+  }],
+
+  ['wrap', '重點整理', (m) => {
+    const p = panel(0);
+    const items = [
+      ['圖形是一條直線；找兩組解（常用兩軸交點）就能畫', 'w1', ['3x + 2y = 6：(2, 0)、(0, 3)'], VX],
+      ['y = m 是水平線，x = n 是鉛直線', 'w2', ['y = 2、x = −3'], VY],
+      ['點在圖形上就代入；兩直線的交點坐標 = 聯立方程式的解', 'w3', ['x + y = 5、2x − y = 1 → (2, 3)'], SG],
+    ];
+    items.forEach(([str, mark, ex, color], i) => {
+      const g = G(p, { x: -16, y: 190 + i * 210, o: 0 });
+      mk('circle', { cx: 160, cy: -12, r: 26, fill: color }, g);
+      T(g, String(i + 1), { x: 160, y: -1, size: 30, fill: '#fff', weight: 700, anchor: 'middle' });
+      T(g, str, { x: 210, size: 34, weight: 600 });
+      M(g, ex, { x: 210, y: 82, size: 46, fill: color, anchor: 'start' });
+      tw(g, { o: 1, x: 0 }, m(mark), .6);
+    });
+  }],
+
+  ['final1', '本節練習', () => { panel(0); }, { ask: done => quiz(SCREEN, [{
+    id: 'p-cross', prompt: ['x + 2y = 7 與 x − y = 1 的圖形相交。'],
+    build: blanks([
+      { parts: ['交點坐標是 (', { box: '3' }, ', ', { box: '2' }, ')'], why: '兩式相減：3y = 6，y = 2；代回 x − 2 = 1，x = 3。', hint: '解聯立方程式：兩式相減可以消去 x。',
+        fx: solWork([
+          { note: '兩式相減，消去 x', m: ['(x + 2y) − (x − y) = 7 − 1'] },
+          ['3y = 6'],
+          ['y = 2'],
+          { note: '代回 x − y = 1', m: ['x = 3'] },
+          { note: '交點坐標', m: ['(3, 2)'], ok: true },
+        ], { col: 0, of: 2 }) },
+      { parts: ['若 (k, 5) 在 x + 2y = 7 的圖形上，k = ', { box: '-3' }], why: '代入 y = 5：k + 10 = 7，k = −3。', hint: '把 x = k、y = 5 代入 x + 2y = 7。',
+        fx: solWork([
+          { note: '代入 x = k、y = 5', m: ['k + 2 × 5 = 7'] },
+          { m: ['k = −3'], ok: true },
+        ], { col: 1, of: 2 }) },
+    ]),
+  }], done, '本節練習 · 第 1 組，共 2 組') }],
+
+  ['final2', '本節練習', () => { panel(0); }, { ask: done => quiz(SCREEN, [{
+    id: 'p-area', prompt: ['x + y = 4 與 x − y = −2 的圖形，和 x 軸圍成一個三角形。'],
+    build: blanks([
+      { parts: ['兩直線交點是 (', { box: '1' }, ', ', { box: '3' }, ')'], why: '兩式相加：2x = 2，x = 1；代回 1 + y = 4，y = 3。', hint: '兩式相加可以消去 y。',
+        fx: solWork([
+          { note: '兩式相加，消去 y', m: ['2x = 2'] },
+          ['x = 1'],
+          { note: '代回 x + y = 4', m: ['y = 3'] },
+          { note: '交點坐標', m: ['(1, 3)'], ok: true },
+        ], { col: 0, of: 2 }) },
+      { parts: ['三角形面積是 ', { box: '9' }], why: '和 x 軸交於 4 和 −2，底 = 6；高 = 交點的 y 坐標 3；面積 = 6 × 3 ÷ 2 = 9。', hint: '先求兩直線和 x 軸的交點，算出底；高是交點的 y 坐標。',
+        fx: solWork([
+          { note: '底：x 軸交點是 4 和 −2', m: ['4 − (−2) = 6'] },
+          { t: '高是交點的 y 坐標 3', c: COL.task },
+          { note: '面積', m: ['6 × 3 ÷ 2 = 9'], ok: true },
+        ], { col: 1, of: 2 }) },
+    ]),
+  }], done, '本節練習 · 第 2 組，共 2 組') }],
+
+  ['finish', '完成', () => { panel(0); }, { ask: finishCard }],
+].map(([id, title, run, extra]) => ({ id, title, run, ...extra }));
+
+boot();
+</script>
+</body>
+</html>

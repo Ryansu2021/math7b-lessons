@@ -1,0 +1,391 @@
+<!doctype html>
+<html lang="zh-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>2-1 直角坐標平面 — 國中數學七下</title>
+<link rel="stylesheet" href="../lib/engine.css">
+<link rel="expect" href="#bar" blocking="render"><!-- hold the first frame until the player exists, so the page transition can run -->
+</head>
+<body>
+<script src="../lib/engine.js"></script>
+<script src="../solve.js?v=20261211a"></script>
+<script src="../meis.js?v=20261211a"></script>
+<link rel="stylesheet" href="../practice.css?v=20261211a">
+<script src="audio/zh-TW/timings.js"></script>
+<script>
+'use strict';
+// 2-1 直角坐標平面. Beat table and decisions: books/math7b/chapters/ch04.md.
+window.MEIS_BEATS = {};
+const CHAPTER = { number: 4, title: '2-1 直角坐標平面', minutes: 8, language: 'zh-TW', next: '../ch05/' };
+Object.assign(TRANSLATIONS.zh, { chapterNumber: '七年級下學期 · 第 2 章', chapterComplete: '2-1 完成' });
+
+const VX = '#6b46c1';    // x coordinates, moves left and right
+const VY = '#1f6fc5';    // y coordinates, moves up and down
+const SG = COL.task;     // questions, the thing to watch
+const OK = '#2f8a4a';
+const NO = '#d14b2b';
+
+/* ---------- chapter drawing helpers ---------- */
+const word = (p, str, x, y, { size = 34, fill = COL.chalk, anchor = 'middle', weight = 500, o = 0 } = {}) =>
+  T(p, str, { x, y, size, fill, anchor, weight, o });
+const showAll = (els, t0, step = .1) => els.forEach((e, i) => show(e, t0 + i * step, .4));
+const pill = (p, str, x, y, color, { size = 34, w } = {}) => {
+  const g = G(p, { o: 0 }), ww = w || str.length * size + 60;
+  mk('rect', { x: x - ww / 2, y: y - size * .95, width: ww, height: size * 1.6, rx: size * .8, fill: color }, g);
+  T(g, str, { x, y: y + size * .05, size, weight: 700, fill: '#fff', anchor: 'middle' });
+  return g;
+};
+const row = (p, items, x, y, size = 64, anchor = 'start') => tokens(p, items, { x, y, size, anchor, o: 0 });
+const neg = v => v < 0 ? '−' + (-v) : String(v);
+const cs = (x, y) => `(${neg(x)}, ${neg(y)})`;
+
+// A coordinate plane: faint grid, two axes with arrows and numbers. Returns the parts (all hidden) and X(v), Y(v).
+function plane(p, { ox = 450, oy = 450, u = 55, n = 6, every = 1, nums = true } = {}) {
+  const X = v => ox + v * u, Y = v => oy - v * u;
+  const grid = G(p, { o: 0 });
+  for (let v = -n; v <= n; v++) {
+    mk('path', { d: `M${X(v)} ${Y(n)}V${Y(-n)}`, stroke: '#e6dfcf', 'stroke-width': 1.5 }, grid);
+    mk('path', { d: `M${X(-n)} ${Y(v)}H${X(n)}`, stroke: '#e6dfcf', 'stroke-width': 1.5 }, grid);
+  }
+  const xa = G(p, { o: 0 }), ya = G(p, { o: 0 });
+  mk('path', { d: `M${X(-n) - 24} ${oy}H${X(n) + 30}`, stroke: COL.chalk, 'stroke-width': 3 }, xa);
+  mk('path', { d: `M${X(n) + 16} ${oy - 10}L${X(n) + 32} ${oy}L${X(n) + 16} ${oy + 10}`, stroke: COL.chalk, 'stroke-width': 3, fill: 'none' }, xa);
+  M(xa, ['x'], { x: X(n) + 30, y: oy + 40, size: 34, fill: VX });
+  mk('path', { d: `M${ox} ${Y(-n) + 24}V${Y(n) - 30}`, stroke: COL.chalk, 'stroke-width': 3 }, ya);
+  mk('path', { d: `M${ox - 10} ${Y(n) - 16}L${ox} ${Y(n) - 32}L${ox + 10} ${Y(n) - 16}`, stroke: COL.chalk, 'stroke-width': 3, fill: 'none' }, ya);
+  M(ya, ['y'], { x: ox + 30, y: Y(n) - 20, size: 34, fill: VY });
+  if (nums) for (let v = -n; v <= n; v++) {
+    if (!v || v % every) continue;
+    mk('path', { d: `M${X(v)} ${oy - 6}V${oy + 6}`, stroke: COL.chalk, 'stroke-width': 2 }, xa);
+    M(xa, [neg(v)], { x: X(v), y: oy + 30, size: 21, fill: COL.dim });
+    mk('path', { d: `M${ox - 6} ${Y(v)}H${ox + 6}`, stroke: COL.chalk, 'stroke-width': 2 }, ya);
+    M(ya, [neg(v)], { x: ox - 12, y: Y(v) + 7, size: 21, fill: COL.dim, anchor: 'end' });
+  }
+  const o = M(p, ['O'], { x: ox - 18, y: oy + 30, size: 28, o: 0 });
+  return { X, Y, grid, xa, ya, o, all: [grid, xa, ya, o] };
+}
+const showPlane = (pl, t0) => showAll(pl.all, t0, .08);
+
+// a point (x, y) of plane pl with its label; dx, dy shift the label
+function pnt(p, pl, x, y, label, t0, { color = COL.chalk, dx = 14, dy = -14, anchor = 'start', size = 30 } = {}) {
+  const g = G(p, { o: 0 });
+  mk('circle', { cx: pl.X(x), cy: pl.Y(y), r: 9, fill: color }, g);
+  if (label) M(g, [label], { x: pl.X(x) + dx, y: pl.Y(y) + dy, size, fill: color, anchor });
+  pop(g, t0);
+  return g;
+}
+// a walk along a grid line from a to b, drawn in, with an arrowhead
+function walk(p, pl, a, b, color, t0, dur = .8) {
+  const g = G(p);
+  const x1 = pl.X(a[0]), y1 = pl.Y(a[1]), x2 = pl.X(b[0]), y2 = pl.Y(b[1]);
+  draw(path(g, `M${x1} ${y1}L${x2} ${y2}`, { stroke: color, 'stroke-width': 6, 'stroke-linecap': 'round' }, { d: 0 }), t0, dur);
+  const ang = Math.atan2(y2 - y1, x2 - x1), L = 18, w = .5;
+  const hd = `M${x2 - L * Math.cos(ang - w)} ${y2 - L * Math.sin(ang - w)}L${x2} ${y2}L${x2 - L * Math.cos(ang + w)} ${y2 - L * Math.sin(ang + w)}`;
+  show(path(g, hd, { stroke: color, 'stroke-width': 6, fill: 'none', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, { o: 0 }), t0 + dur - .1, .2);
+  return g;
+}
+// dashed lines from a point to both axes
+function proj(p, pl, x, y, t0) {
+  const g = G(p);
+  draw(path(g, `M${pl.X(x)} ${pl.Y(y)}V${pl.Y(0)}`, { stroke: VX, 'stroke-width': 2.5, 'stroke-dasharray': '8 7' }, { d: 0 }), t0, .5);
+  draw(path(g, `M${pl.X(x)} ${pl.Y(y)}H${pl.X(0)}`, { stroke: VY, 'stroke-width': 2.5, 'stroke-dasharray': '8 7' }, { d: 0 }), t0 + .2, .5);
+  return g;
+}
+
+/* ---------- beats: [id, title, run(m, D), { ask }?] ---------- */
+const BEATS = [
+  ['intro', '2-1 直角坐標平面', (m, D) => {
+    const g = G(scene, { o: 0, y: 24 });
+    word(g, '七年級下學期 · 第 2 章', 800, 330, { size: 30, fill: COL.dim, o: 1 });
+    word(g, '2-1 直角坐標平面', 800, 440, { size: 88, weight: 600, o: 1 });
+    tw(g, { o: 1, y: 0 }, .2, 1.1, out);
+    hide(g, m('line', -.3), .5);
+    const all = G(scene);
+    // the number line: A(2), B(−4)
+    const X = v => 800 + v * 90, ln = G(all, { o: 0 });
+    mk('path', { d: `M${X(-6) - 30} 240H${X(6) + 30}`, stroke: COL.chalk, 'stroke-width': 3 }, ln);
+    mk('path', { d: `M${X(6) + 16} 230L${X(6) + 32} 240L${X(6) + 16} 250`, stroke: COL.chalk, 'stroke-width': 3, fill: 'none' }, ln);
+    for (let v = -6; v <= 6; v++) {
+      mk('path', { d: `M${X(v)} 232V248`, stroke: COL.chalk, 'stroke-width': 2 }, ln);
+      M(ln, [neg(v)], { x: X(v), y: 284, size: 24, fill: COL.dim });
+    }
+    show(ln, m('line', .1), .5);
+    const A = G(all, { o: 0 }); mk('circle', { cx: X(2), cy: 240, r: 10, fill: VX }, A); M(A, ['A(2)'], { x: X(2), y: 205, size: 32, fill: VX });
+    const B = G(all, { o: 0 }); mk('circle', { cx: X(-4), cy: 240, r: 10, fill: VY }, B); M(B, ['B(−4)'], { x: X(-4), y: 205, size: 32, fill: VY });
+    pop(A, m('line', 1.2)); pop(B, m('line', 2.6));
+    // the seats: 4 排 (columns) of 4, the front at the top
+    const seats = G(all, { o: 0 });
+    word(seats, '講台', 560, 400, { size: 26, fill: COL.dim, o: 1 });
+    mk('rect', { x: 420, y: 412, width: 280, height: 10, rx: 5, fill: '#d8d2c0' }, seats);
+    for (let c = 0; c < 4; c++) {
+      for (let r = 0; r < 4; r++) {
+        const hit = c === 2 && r === 1;
+        mk('rect', { x: 380 + c * 95, y: 450 + r * 80, width: 70, height: 52, rx: 8, fill: hit ? SG : '#efe9da', stroke: hit ? SG : '#d8d2c0', 'stroke-width': 2 }, seats);
+      }
+      T(seats, `第 ${c + 1} 排`, { x: 415 + c * 95, y: 800, size: 22, fill: COL.dim, anchor: 'middle' });
+    }
+    show(seats, m('seat', .2), .5);
+    show(word(all, '第 3 排、第 2 個', 1150, 540, { size: 44, weight: 700, fill: SG }), m('seat', 3), .4);
+    show(M(all, ['(3, 2)'], { x: 1150, y: 660, size: 84, fill: SG, o: 0 }), m('pair', .3), .5);
+    show(word(all, '數對', 1150, 740, { size: 30, fill: COL.dim, weight: 700 }), m('pair', .9), .4);
+    hide(all, D - .7, .6);
+  }],
+
+  ['plane', '直角坐標平面', (m, D) => {
+    const p = panel(0), pl = plane(p);
+    show(pl.grid, .2, .6);
+    show(pl.xa, m('x', .1), .6); show(pl.ya, m('y', .1), .6); show(pl.o, m('o', .3), .4);
+    const og = G(p, { o: 0 }); mk('circle', { cx: 450, cy: 450, r: 9, fill: SG }, og); pop(og, m('o', .2));
+    show(word(p, 'x 軸：水平，向右為正', 920, 260, { size: 38, anchor: 'start', fill: VX, weight: 700 }), m('x', .4), .4);
+    show(word(p, 'y 軸：鉛直，向上為正', 920, 360, { size: 38, anchor: 'start', fill: VY, weight: 700 }), m('y', .4), .4);
+    show(word(p, '兩軸互相垂直，交點是原點 O', 920, 460, { size: 38, anchor: 'start', weight: 700 }), m('o', .6), .4);
+    show(pill(p, '直角坐標平面（坐標平面）', 1170, 600, SG, { size: 34 }), m('name', .3), .5);
+  }],
+
+  ['coord', '點的坐標', (m, D) => {
+    const p = panel(0), pl = plane(p);
+    showPlane(pl, .1);
+    walk(p, pl, [0, 0], [4, 0], VX, m('right', .1));
+    walk(p, pl, [4, 0], [4, 3], VY, m('up', .1));
+    pnt(p, pl, 4, 3, 'A(4, 3)', m('up', 1.1));
+    show(word(p, '右 4', pl.X(2), pl.Y(0) - 16, { size: 26, fill: VX, weight: 700 }), m('right', .6), .3);
+    show(word(p, '上 3', pl.X(4) + 46, pl.Y(1.5) + 8, { size: 26, fill: VY, weight: 700 }), m('up', .6), .3);
+    showAll(row(p, ['A(', { t: '4', fill: VX }, ', ', { t: '3', fill: VY }, ')'], 1170, 250, 88, 'middle'), m('name', .2), .15);
+    show(word(p, 'x 坐標（橫坐標）', 1040, 350, { size: 30, fill: VX, weight: 700 }), m('xy', .3), .4);
+    show(word(p, 'y 坐標（縱坐標）', 1300, 350, { size: 30, fill: VY, weight: 700 }), m('xy', 3.5), .4);
+    show(word(p, '先寫 x，再寫 y', 1170, 420, { size: 30, fill: SG, weight: 700 }), m('xy', 5.5), .4);
+    walk(p, pl, [0, 0], [-3, 0], VX, m('b', .2));
+    walk(p, pl, [-3, 0], [-3, -2], VY, m('b', 1.2));
+    pnt(p, pl, -3, -2, 'B(−3, −2)', m('b', 2.2), { dx: -14, dy: 36, anchor: 'end' });
+    showAll(row(p, ['B(', { t: '−3', fill: VX }, ', ', { t: '−2', fill: VY }, ')'], 1170, 580, 76, 'middle'), m('b', 3.2), .15);
+    show(word(p, '左 3、下 2', 1170, 660, { size: 30, fill: COL.dim, weight: 700 }), m('b', 3.8), .4);
+  }],
+
+  ['q1', '隨堂練習', () => {
+    const p = panel(0), pl = plane(p, { ox: 800, oy: 300, u: 44, n: 5 });
+    showPlane(pl, .1);
+    pnt(p, pl, -2, 3, 'C', .6, { color: VX, dx: -14, anchor: 'end' });
+    pnt(p, pl, 3, -1, 'D', .8, { color: VY, dy: 34 });
+  }, { ask: done => quiz(BAND, [{
+    id: 'c-read', prompt: ['看坐標平面，寫出 C、D 兩點的坐標。'],
+    build: blanks([
+      { parts: ['C(', { box: '-2' }, ', ', { box: '3' }, ')'], why: 'C 在原點左邊 2、上面 3：C(−2, 3)。', hint: '先看左右（x 坐標），再看上下（y 坐標）。' },
+      { parts: ['D(', { box: '3' }, ', ', { box: '-1' }, ')'], why: 'D 在原點右邊 3、下面 1：D(3, −1)。', hint: '在原點下面，y 坐標是負的。' },
+    ]),
+  }], done) }],
+
+  ['axis', '坐標軸上的點', (m, D) => {
+    const p = panel(0), pl = plane(p);
+    showPlane(pl, .1);
+    pnt(p, pl, 4, 0, 'A(4, 0)', m('a', .5), { color: VX, dy: -16 });
+    show(word(p, 'A(4, 0)：y 坐標是 0 → 在 x 軸上', 900, 230, { size: 34, anchor: 'start', fill: VX, weight: 700 }), m('a', 1.5), .4);
+    pnt(p, pl, 0, -2, 'B(0, −2)', m('b', .5), { color: VY, dx: 16, dy: 10 });
+    show(word(p, 'B(0, −2)：x 坐標是 0 → 在 y 軸上', 900, 320, { size: 34, anchor: 'start', fill: VY, weight: 700 }), m('b', 1.5), .4);
+    show(M(p, ['(m, 0)'], { x: 900, y: 440, size: 50, anchor: 'start', fill: VX, o: 0 }), m('rule', .3), .4);
+    show(word(p, '在 x 軸上', 1080, 432, { size: 34, anchor: 'start', fill: VX, weight: 700 }), m('rule', .8), .4);
+    show(M(p, ['(0, n)'], { x: 900, y: 520, size: 50, anchor: 'start', fill: VY, o: 0 }), m('rule', 3), .4);
+    show(word(p, '在 y 軸上', 1080, 512, { size: 34, anchor: 'start', fill: VY, weight: 700 }), m('rule', 3.5), .4);
+    pnt(p, pl, 2, 5, '(2, 5)', m('swap', .5), { color: SG });
+    pnt(p, pl, 5, 2, '(5, 2)', m('swap', 1.2), { color: SG, dy: 34 });
+    show(M(p, ['(2, 5) ≠ (5, 2)'], { x: 1130, y: 650, size: 56, fill: SG, o: 0 }), m('swap', 2.2), .4);
+    show(word(p, '順序不能對調', 1130, 720, { size: 30, fill: SG, weight: 700 }), m('swap', 3), .4);
+  }],
+
+  ['q2', '隨堂練習', () => { panel(0); }, { ask: done => quiz(SCREEN, [{
+    id: 'c-axis', prompt: ['下面哪一個點在 y 軸上？'],
+    build: choice([
+      [$m('(−3, 0)')],
+      [$m('(0, −3)')],
+      [$m('(3, 3)')],
+      [$m('(−3, −3)')],
+    ], 1, 'x 坐標是 0 的點在 y 軸上：(0, −3)。', [
+      'y 坐標是 0，這個點在 x 軸上。',
+      null,
+      '(3, 3) 在第一象限，不在軸上。',
+      '(−3, −3) 在第三象限，不在軸上。',
+    ]),
+  }], done) }],
+
+  ['move', '點的平移', (m, D) => {
+    const p = panel(0), pl = plane(p);
+    showPlane(pl, .1);
+    pnt(p, pl, 1, 2, 'A(1, 2)', m('a', .2), { dx: 12, dy: -16 });
+    walk(p, pl, [1, 2], [-3, 2], VX, m('left', .3), 1);
+    pnt(p, pl, -3, 2, 'B(−3, 2)', m('left', 1.4), { color: VX, dx: -14, dy: -16, anchor: 'end' });
+    show(word(p, '向左 4：只改 x 坐標', 1170, 230, { size: 32, fill: VX, weight: 700 }), m('left', 1), .4);
+    show(M(p, ['(1 − 4, 2) = (−3, 2)'], { x: 1170, y: 310, size: 50, o: 0 }), m('left', 3), .4);
+    walk(p, pl, [1, 2], [4, 2], VX, m('right', .3));
+    walk(p, pl, [4, 2], [4, -2], VY, m('down', .2), 1);
+    pnt(p, pl, 4, -2, 'D(4, −2)', m('down', 1.3), { color: VY, dy: 36 });
+    show(word(p, '向右 3、再向下 4', 1170, 460, { size: 32, fill: VY, weight: 700 }), m('right', .6), .4);
+    show(M(p, ['(1 + 3, 2 − 4) = (4, −2)'], { x: 1170, y: 540, size: 50, o: 0 }), m('down', 2.5), .4);
+    show(pill(p, '左右改 x，上下改 y', 1170, 670, SG, { size: 32 }), m('down', 4.5), .5);
+  }],
+
+  ['back', '回推原來的點', (m, D) => {
+    const p = panel(0), pl = plane(p);
+    showPlane(pl, .1);
+    pnt(p, pl, 3, 1, 'F(3, 1)', m('f', .3), { dx: 14, dy: -16 });
+    show(word(p, 'E 向右 5、向上 2 → F(3, 1)', 1170, 230, { size: 34, weight: 700 }), m('f', .6), .4);
+    show(word(p, 'E 在哪裡？', 1170, 300, { size: 34, fill: SG, weight: 700 }), m('f', 4.5), .4);
+    walk(p, pl, [3, 1], [3, -1], VY, m('back', .3));
+    walk(p, pl, [3, -1], [-2, -1], VX, m('back', 1.3), 1);
+    show(word(p, '往回走：向下 2、再向左 5', 1170, 420, { size: 34, fill: SG, weight: 700 }), m('back', .5), .4);
+    pnt(p, pl, -2, -1, 'E(−2, −1)', m('e', .3), { color: SG, dx: -14, dy: 36, anchor: 'end' });
+    show(M(p, ['(3 − 5, 1 − 2) = (−2, −1)'], { x: 1170, y: 530, size: 50, o: 0 }), m('e', .8), .4);
+  }],
+
+  ['q3', '隨堂練習', () => { panel(0); }, { ask: done => quiz(BAND, [{
+    id: 'c-move', prompt: ['P(−1, 3) 先向上 2、再向左 6 到達 Q；R 先向下 4、再向右 5，也到達 Q。'],
+    build: blanks([
+      { parts: ['Q(', { box: '-7' }, ', ', { box: '5' }, ')'], why: 'x 坐標 −1 − 6 = −7，y 坐標 3 + 2 = 5：Q(−7, 5)。', hint: '向左減 x 坐標，向上加 y 坐標。',
+        fx: solWork([
+          { note: '向左 6：x 坐標減 6', m: ['−1 − 6 = −7'] },
+          { note: '向上 2：y 坐標加 2', m: ['3 + 2 = 5'] },
+          { m: ['Q(−7, 5)'], ok: true },
+        ], { col: 0, of: 2 }) },
+      { parts: ['R(', { box: '-12' }, ', ', { box: '9' }, ')'], why: '從 Q 往回走：向左 5、向上 4。x 坐標 −7 − 5 = −12，y 坐標 5 + 4 = 9。', hint: '從 Q 往回走：方向都反過來。',
+        fx: solWork([
+          { note: '往回走：向左 5、向上 4', m: ['−7 − 5 = −12'] },
+          ['5 + 4 = 9'],
+          { m: ['R(−12, 9)'], ok: true },
+        ], { col: 1, of: 2 }) },
+    ]),
+  }], done) }],
+
+  ['quad', '四個象限', (m, D) => {
+    const p = panel(0), pl = plane(p, { nums: false });
+    showPlane(pl, .1);
+    const Q = [['第一象限', '(+, +)', 1, 1, 'one', VX], ['第二象限', '(−, +)', -1, 1, 'two', VY], ['第三象限', '(−, −)', -1, -1, 'three', OK], ['第四象限', '(+, −)', 1, -1, 'four', SG]];
+    Q.forEach(([name, sg, sx, sy, k, c]) => {
+      const g = G(p, { o: 0 });
+      mk('rect', { x: sx > 0 ? pl.X(0) : pl.X(-6), y: sy > 0 ? pl.Y(6) : pl.Y(0), width: 330, height: 330, fill: c, 'fill-opacity': .1 }, g);
+      T(g, name, { x: pl.X(3 * sx), y: pl.Y(3 * sy) - 10, size: 32, weight: 700, fill: c, anchor: 'middle' });
+      M(g, [sg], { x: pl.X(3 * sx), y: pl.Y(3 * sy) + 48, size: 42, fill: c });
+      show(g, m(k, .1), .5);
+    });
+    const arc = path(p, `M${pl.X(5.7)} ${pl.Y(1)}A320 320 0 0 0 ${pl.X(1)} ${pl.Y(5.7)}`, { stroke: COL.dim, 'stroke-width': 3, fill: 'none' }, { d: 0 });
+    draw(arc, m('one', -2), 1);
+    show(word(p, '逆時針', pl.X(5.1), pl.Y(5.1), { size: 26, fill: COL.dim, weight: 700 }), m('one', -1.4), .4);
+    const ax = path(p, `M${pl.X(-6)} ${pl.Y(0)}H${pl.X(6)}M${pl.X(0)} ${pl.Y(-6)}V${pl.Y(6)}`, { stroke: NO, 'stroke-width': 7 }, { o: 0 });
+    show(ax, m('axis', .3), .4); hide(ax, m('axis', 2.8), .5);
+    show(word(p, '坐標軸上的點', 1180, 340, { size: 40, weight: 700, fill: NO }), m('axis', .6), .4);
+    show(word(p, '不屬於任何象限', 1180, 410, { size: 40, weight: 700, fill: NO }), m('axis', 1.2), .4);
+  }],
+
+  ['judge', '判別象限', (m, D) => {
+    const p = panel(0), pl = plane(p, { u: 40, n: 8, every: 2 });
+    showPlane(pl, .1);
+    const R = [[-5, 8, 'A', 'a', '(−, +) → 第二象限', VY, -14, 'end'], [7, -4, 'B', 'b', '(+, −) → 第四象限', SG, 14, 'start'], [0, -6, 'C', 'c', 'x 坐標 0 → 在 y 軸上', NO, 14, 'start']];
+    R.forEach(([x, y, n, k, txt, c, dx, an], i) => {
+      pnt(p, pl, x, y, n, m(k, .2), { color: c, dx, anchor: an, dy: 10 });
+      show(M(p, [`${n}${cs(x, y)}`], { x: 880, y: 260 + i * 170, size: 50, anchor: 'start', fill: c, o: 0 }), m(k, .2), .4);
+      show(word(p, txt, 1110, 252 + i * 170, { size: 34, anchor: 'start', weight: 700, fill: c }), m(k, 2.2), .4);
+    });
+  }],
+
+  ['q4', '隨堂練習', () => { panel(0); }, { ask: done => quiz(SCREEN, [{
+    id: 'c-quad', prompt: ['點 (−3, −7) 在第幾象限？'],
+    build: choice([['第一象限'], ['第二象限'], ['第三象限'], ['第四象限']], 2,
+      'x 坐標、y 坐標都是負數 (−, −)，在第三象限。', [
+      '第一象限是 (+, +)；這個點兩個坐標都是負的。',
+      '第二象限是 (−, +)；這個點的 y 坐標是負的。',
+      null,
+      '第四象限是 (+, −)；這個點的 x 坐標是負的。',
+    ]),
+  }], done) }],
+
+  ['sign', '由符號判別象限', (m, D) => {
+    const p = panel(0);
+    show(M(p, ['A(s, t)'], { x: 640, y: 230, size: 72, fill: VX, o: 0 }), m('a', .3), .4);
+    show(word(p, '在第二象限', 900, 222, { size: 44, weight: 700, anchor: 'start' }), m('a', .8), .4);
+    show(M(p, ['(−, +)  →  s < 0,  t > 0'], { x: 800, y: 350, size: 58, fill: SG, o: 0 }), m('st', .4), .5);
+    show(M(p, ['B(t, s)'], { x: 640, y: 500, size: 72, fill: VY, o: 0 }), m('b', .2), .4);
+    show(word(p, '在哪一象限？', 900, 492, { size: 44, weight: 700, anchor: 'start' }), m('b', .6), .4);
+    show(M(p, ['(+, −)'], { x: 640, y: 630, size: 64, fill: OK, o: 0 }), m('ans', .3), .4);
+    show(pill(p, '第四象限', 960, 620, OK, { size: 38 }), m('ans', 2), .5);
+  }],
+
+  ['dist', '點到兩軸的距離', (m, D) => {
+    const p = panel(0), pl = plane(p);
+    showPlane(pl, .1);
+    pnt(p, pl, -2, 4, 'P(−2, 4)', m('p', .2), { dx: -14, dy: -16, anchor: 'end' });
+    draw(path(p, `M${pl.X(-2)} ${pl.Y(4)}V${pl.Y(0)}`, { stroke: VY, 'stroke-width': 7, 'stroke-linecap': 'round' }, { d: 0 }), m('x', .3), .7);
+    show(word(p, '4', pl.X(-2) - 26, pl.Y(2) + 10, { size: 34, fill: VY, weight: 700 }), m('x', 1), .3);
+    show(word(p, '到 x 軸：看上下', 900, 250, { size: 34, anchor: 'start', fill: VY, weight: 700 }), m('x', .5), .4);
+    show(M(p, ['|4| = 4'], { x: 900, y: 330, size: 54, anchor: 'start', fill: VY, o: 0 }), m('x', 3.5), .4);
+    draw(path(p, `M${pl.X(-2)} ${pl.Y(4)}H${pl.X(0)}`, { stroke: VX, 'stroke-width': 7, 'stroke-linecap': 'round' }, { d: 0 }), m('y', .3), .6);
+    show(word(p, '2', pl.X(-1), pl.Y(4) - 16, { size: 34, fill: VX, weight: 700 }), m('y', 1), .3);
+    show(word(p, '到 y 軸：看左右', 900, 440, { size: 34, anchor: 'start', fill: VX, weight: 700 }), m('y', .5), .4);
+    show(M(p, ['|−2| = 2'], { x: 900, y: 520, size: 54, anchor: 'start', fill: VX, o: 0 }), m('y', 3.5), .4);
+    show(pill(p, '到 x 軸看 y 坐標，到 y 軸看 x 坐標', 1140, 650, SG, { size: 30 }), m('warn', .3), .5);
+  }],
+
+  ['q5', '隨堂練習', () => { panel(0); }, { ask: done => quiz(BAND, [{
+    id: 'c-dist', prompt: ['Q(5, −3) 到兩軸的距離是多少？'],
+    build: blanks([
+      { parts: ['Q 到 x 軸的距離是 ', { box: '3' }], why: '到 x 軸的距離看 y 坐標：|−3| = 3。', hint: '到 x 軸看上下，是 y 坐標的絕對值。',
+        fx: solWork([{ note: '到 x 軸：看 y 坐標', m: ['|−3| = 3'], ok: true }], { col: 0, of: 2 }) },
+      { parts: ['Q 到 y 軸的距離是 ', { box: '5' }], why: '到 y 軸的距離看 x 坐標：|5| = 5。', hint: '到 y 軸看左右，是 x 坐標的絕對值。',
+        fx: solWork([{ note: '到 y 軸：看 x 坐標', m: ['|5| = 5'], ok: true }], { col: 1, of: 2 }) },
+    ]),
+  }], done) }],
+
+  ['wrap', '重點整理', (m) => {
+    const p = panel(0);
+    const items = [
+      ['坐標先寫 x 再寫 y；x 軸上 y 坐標是 0，y 軸上 x 坐標是 0', 'w1', ['A(4, 3),  (m, 0),  (0, n)'], VX],
+      ['左右移動改 x 坐標，上下移動改 y 坐標', 'w2', ['(1 + 3, 2 − 4) = (4, −2)'], VY],
+      ['象限符號：(+, +)、(−, +)、(−, −)、(+, −)；到 x 軸的距離看 |y|', 'w3', ['P(−2, 4) 到 x 軸 4，到 y 軸 2'], OK],
+    ];
+    items.forEach(([str, mark, ex, color], i) => {
+      const g = G(p, { x: -16, y: 190 + i * 210, o: 0 });
+      mk('circle', { cx: 160, cy: -12, r: 26, fill: color }, g);
+      T(g, String(i + 1), { x: 160, y: -1, size: 30, fill: '#fff', weight: 700, anchor: 'middle' });
+      T(g, str, { x: 210, size: 34, weight: 600 });
+      if (i < 2) M(g, ex, { x: 210, y: 82, size: 50, fill: color, anchor: 'start' });
+      else { M(g, ['P(−2, 4)'], { x: 210, y: 82, size: 50, fill: color, anchor: 'start' }); T(g, '到 x 軸 4，到 y 軸 2', { x: 450, y: 76, size: 34, fill: color, weight: 700 }); }
+      tw(g, { o: 1, x: 0 }, m(mark), .6);
+    });
+  }],
+
+  ['final1', '本節練習', () => { panel(0); }, { ask: done => quiz(SCREEN, [{
+    id: 'p-move', prompt: ['A(−4, 6) 先向右 7、再向下 9，到達 B 點。'],
+    build: blanks([
+      { parts: ['B(', { box: '3' }, ', ', { box: '-3' }, ')'], why: 'x 坐標 −4 + 7 = 3，y 坐標 6 − 9 = −3：B(3, −3)。', hint: '向右加 x 坐標，向下減 y 坐標。',
+        fx: solWork([
+          { note: '向右 7：x 坐標加 7', m: ['−4 + 7 = 3'] },
+          { note: '向下 9：y 坐標減 9', m: ['6 − 9 = −3'] },
+          { m: ['B(3, −3)'], ok: true },
+        ], { col: 0, of: 2 }) },
+      { parts: ['B 點在第 ', { box: '4' }, ' 象限'], why: 'B(3, −3) 的符號是 (+, −)，在第四象限。', hint: '看 B 的坐標是正還是負。',
+        fx: solWork([
+          { note: 'B(3, −3) 的符號', m: ['(+, −)'] },
+          { t: '在第四象限', c: COL.task },
+        ], { col: 1, of: 2 }) },
+    ]),
+  }], done, '本節練習 · 第 1 組，共 2 組') }],
+
+  ['final2', '本節練習', () => { panel(0); }, { ask: done => quiz(SCREEN, [{
+    id: 'p-sign', prompt: ['A(a, b) 在第四象限，C(b, −a) 在第幾象限？'],
+    build: choice([['第一象限'], ['第二象限'], ['第三象限'], ['第四象限']], 2,
+      '第四象限 (+, −)：a > 0、b < 0。C(b, −a)：b 是負數，−a 也是負數，(−, −) 在第三象限。', [
+      'b 是負數，C 的 x 坐標是負的，不會在第一象限。',
+      'a 是正數，−a 是負數，C 的 y 坐標是負的。',
+      null,
+      'C 的 x 坐標是 b，b 是負數，不是第四象限。',
+    ], solWork([
+      { note: '第四象限 (+, −)', m: ['a > 0，b < 0'] },
+      { note: 'C(b, −a) 的符號', m: ['(−, −)'] },
+      { t: '在第三象限', c: COL.task },
+    ])),
+  }], done, '本節練習 · 第 2 組，共 2 組') }],
+
+  ['finish', '完成', () => { panel(0); }, { ask: finishCard }],
+].map(([id, title, run, extra]) => ({ id, title, run, ...extra }));
+
+boot();
+</script>
+</body>
+</html>

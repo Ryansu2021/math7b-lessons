@@ -1,0 +1,388 @@
+<!doctype html>
+<html lang="zh-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>3-1 比例式 — 國中數學七下</title>
+<link rel="stylesheet" href="../lib/engine.css">
+<link rel="expect" href="#bar" blocking="render"><!-- hold the first frame until the player exists, so the page transition can run -->
+</head>
+<body>
+<script src="../lib/engine.js"></script>
+<script src="../solve.js?v=20261211a"></script>
+<script src="../meis.js?v=20261211a"></script>
+<link rel="stylesheet" href="../practice.css?v=20261211a">
+<script src="audio/zh-TW/timings.js"></script>
+<script>
+'use strict';
+// 3-1 比例式. Beat table and decisions: books/math7b/chapters/ch06.md.
+window.MEIS_BEATS = {};
+const CHAPTER = { number: 6, title: '3-1 比例式', minutes: 8, language: 'zh-TW', next: '../ch07/' };
+Object.assign(TRANSLATIONS.zh, { chapterNumber: '七年級下學期 · 第 3 章', chapterComplete: '3-1 完成' });
+
+const VX = '#6b46c1';    // front term / outer terms
+const CT = '#137a73';    // back term / inner terms
+const SG = COL.task;     // ratio values, questions, the step to watch
+const OK = '#2f8a4a';    // checks that hold
+
+/* ---------- chapter drawing helpers ---------- */
+const word = (p, str, x, y, { size = 34, fill = COL.chalk, anchor = 'middle', weight = 500, o = 0 } = {}) =>
+  T(p, str, { x, y, size, fill, anchor, weight, o });
+const showAll = (els, t0, step = .1) => els.forEach((e, i) => show(e, t0 + i * step, .4));
+const pill = (p, str, x, y, color, { size = 34, w } = {}) => {
+  const g = G(p, { o: 0 }), ww = w || str.length * size + 60;
+  mk('rect', { x: x - ww / 2, y: y - size * .95, width: ww, height: size * 1.6, rx: size * .8, fill: color }, g);
+  T(g, str, { x, y: y + size * .05, size, weight: 700, fill: '#fff', anchor: 'middle' });
+  return g;
+};
+// one line of maths, hidden until shown; items 'text' | [F(...)] | { t, fill }
+const row = (p, items, x, y, size = 64, anchor = 'start') => tokens(p, items, { x, y, size, anchor, o: 0 });
+const mth = (p, parts, x, y, { size = 60, fill = COL.chalk, anchor = 'start' } = {}) => M(p, parts, { x, y, size, fill, anchor, o: 0 });
+// a ratio with its front term violet and back term teal
+const ratio = (p, a, b, x, y, size = 80) => row(p, [{ t: a, fill: VX }, ' : ', { t: b, fill: CT }], x, y, size, 'middle');
+function ruleBox(p, parts, label, y, color, t0, w = 1000, size = 46) {
+  const g = G(p, { o: 0, y: 14 });
+  mk('rect', { x: 800 - w / 2, y: y - 70, width: w, height: 150, rx: 22, fill: '#fff', stroke: color, 'stroke-width': 3 }, g);
+  M(g, parts, { x: 800, y: y + 4, size, fill: color });
+  T(g, label, { x: 800, y: y + 58, size: 30, weight: 700, fill: color, anchor: 'middle' });
+  tw(g, { o: 1, y: 0 }, t0, .6, out);
+  return g;
+}
+// a chain-ring: n teeth around a disc of radius r
+function gear(p, cx, cy, r, n, color) {
+  const g = G(p, { o: 0 });
+  for (let i = 0; i < n; i++) {
+    const a = i * 360 / n;
+    mk('rect', { x: cx - 7, y: cy - r - 14, width: 14, height: 20, rx: 3, fill: color, transform: `rotate(${a} ${cx} ${cy})` }, g);
+  }
+  mk('circle', { cx, cy, r, fill: color }, g);
+  mk('circle', { cx, cy, r: r * .45, fill: COL.board }, g);
+  mk('circle', { cx, cy, r: r * .12, fill: color }, g);
+  return g;
+}
+// a pizza cut in n slices, the first k shaded
+function pizza(p, cx, cy, r, n, k) {
+  const g = G(p, { o: 0 });
+  for (let i = 0; i < n; i++) {
+    const a0 = (i / n) * 2 * Math.PI - Math.PI / 2, a1 = ((i + 1) / n) * 2 * Math.PI - Math.PI / 2;
+    const d = `M${cx} ${cy}L${cx + r * Math.cos(a0)} ${cy + r * Math.sin(a0)}A${r} ${r} 0 0 1 ${cx + r * Math.cos(a1)} ${cy + r * Math.sin(a1)}Z`;
+    mk('path', { d, fill: i < k ? '#f0b45a' : '#fbe9c6', stroke: '#c98a2a', 'stroke-width': 3 }, g);
+  }
+  return g;
+}
+// a bracket over (up) or under a stretch of a line, with its label
+function brace(p, x0, x1, y, up, label, color, t0) {
+  const h = up ? -24 : 24;
+  const ln = path(p, `M${x0} ${y}V${y + h}H${x1}V${y}`, { stroke: color, 'stroke-width': 4, fill: 'none', 'stroke-linejoin': 'round' }, { d: 0 });
+  draw(ln, t0, .5);
+  show(word(p, label, (x0 + x1) / 2, y + h + (up ? -16 : 44), { size: 32, fill: color, weight: 700 }), t0 + .4, .4);
+}
+
+/* ---------- beats: [id, title, run(m, D), { ask }?] ---------- */
+const BEATS = [
+  ['intro', '3-1 比例式', (m, D) => {
+    const g = G(scene, { o: 0, y: 24 });
+    word(g, '七年級下學期 · 第 3 章', 800, 360, { size: 30, fill: COL.dim, o: 1 });
+    word(g, '3-1 比例式', 800, 470, { size: 92, weight: 600, o: 1 });
+    tw(g, { o: 1, y: 0 }, .2, 1.1, out);
+    hide(g, m('gear', -.4), .5);
+    const p = panel(0);
+    const big = gear(p, 600, 360, 130, 39, VX), small = gear(p, 1040, 380, 46, 13, CT);
+    show(big, m('gear', .2), .6); show(small, m('gear', 3.5), .6);
+    const chain = path(p, 'M600 216L1040 320M600 504L1040 440', { stroke: COL.dim, 'stroke-width': 4, fill: 'none', 'stroke-dasharray': '10 8' }, { o: 0 });
+    show(chain, m('gear', 4.5), .5);
+    show(word(p, '39 齒', 600, 560, { size: 34, fill: VX, weight: 700 }), m('gear', 1.5), .4);
+    show(word(p, '13 齒', 1040, 500, { size: 34, fill: CT, weight: 700 }), m('gear', 4.2), .4);
+    showAll(ratio(p, '39', '13', 800, 700, 96), m('ratio', 3.5), .25);
+    show(word(p, '前項', 735, 790, { size: 32, fill: VX, weight: 700 }), m('terms', 1), .4);
+    show(word(p, '後項', 880, 790, { size: 32, fill: CT, weight: 700 }), m('terms', 3.5), .4);
+  }],
+
+  ['value', '比值', (m, D) => {
+    const p = panel(0);
+    showAll(ratio(p, '39', '13', 800, 200, 80), .2, .2);
+    show(word(p, '比值 = 前項 ÷ 後項', 800, 300, { size: 36, fill: SG, weight: 700 }), m('div', 1), .4);
+    show(mth(p, ['39 ÷ 13 = 3'], 800, 400, { size: 72, fill: SG, anchor: 'middle' }), m('div', 6), .5);
+    show(word(p, '大齒輪的齒數是小齒輪的 3 倍', 800, 500, { size: 36 }), m('times', .5), .4);
+    ruleBox(p, ['a ÷ b = ', F('a', 'b')], 'a : b 的比值（b ≠ 0）', 690, SG, m('gen', 1), 900, 60);
+  }],
+
+  ['neg', '負數與分數的比', (m, D) => {
+    const p = panel(0);
+    show(mth(p, ['(−4) : 6'], 200, 290, { size: 72 }), m('a', .2), .4);
+    show(mth(p, ['(−4) ÷ 6 = −', F(4, 6), ' = −', F(2, 3)], 620, 290, { size: 80, fill: SG }), m('a', 3), .5);
+    show(mth(p, [F(3, 5), ' : (−', F(9, 10), ')'], 200, 560, { size: 80 }), m('b', .2), .4);
+    show(mth(p, [F(3, 5), ' × (−', F(10, 9), ') = −', F(2, 3)], 620, 560, { size: 80, fill: SG }), m('b', 4), .5);
+    show(word(p, '除以一個數 = 乘以它的倒數', 900, 700, { size: 30, fill: COL.dim }), m('b', 5.5), .4);
+  }],
+
+  ['q1', '隨堂練習', () => { panel(0); }, { ask: done => quiz(BAND, [{
+    id: 'c-value', prompt: ['算出比值，用最簡分數表示。'],
+    build: blanks([
+      { parts: ['12 : (−18) 的比值 = ', { box: '-2/3' }], why: '12 ÷ (−18)：異號相除是負的，約分得負三分之二。', hint: '前項除以後項；正數除以負數是負數。',
+        fx: solWork([
+          { note: '前項 ÷ 後項', m: ['12 ÷ (−18) = −', F(12, 18)] },
+          { m: ['= −', F(2, 3)], ok: true },
+        ], { col: 0, of: 2 }) },
+      { parts: ['0.6 : 0.9 的比值 = ', { box: '2/3' }], why: '0.6 ÷ 0.9 = 九分之六 = 三分之二。', hint: '前項、後項同乘以 10，變成 6 除以 9。',
+        fx: solWork([
+          { note: '同乘以 10', m: ['0.6 ÷ 0.9 = ', F(6, 9)] },
+          { m: ['= ', F(2, 3)], ok: true },
+        ], { col: 1, of: 2 }) },
+    ]),
+  }], done) }],
+
+  ['equal', '相等的比', (m, D) => {
+    const p = panel(0);
+    show(pizza(p, 420, 300, 120, 4, 1), m('pizza', .3), .5);
+    show(pizza(p, 820, 300, 120, 8, 2), m('pizza', 3.5), .5);
+    showAll(ratio(p, '1', '4', 420, 500, 60), m('pizza', 2.5), .2);
+    showAll(ratio(p, '2', '8', 820, 500, 60), m('pizza', 5.5), .2);
+    show(word(p, '比值都是', 1160, 312, { size: 36, fill: SG, weight: 700, anchor: 'start' }), m('pizza', 7.5), .4);
+    show(mth(p, [F(1, 4)], 1330, 320, { size: 76, fill: SG }), m('pizza', 7.8), .4);
+    show(mth(p, ['1 : 4 = 2 : 8'], 1160, 480, { size: 60, fill: SG }), m('eq', .5), .4);
+    show(mth(p, ['600 : 400 = 30 : 20 = 3 : 2'], 800, 710, { size: 64, anchor: 'middle' }), m('rule', 7), .5);
+    show(word(p, '同除以 20', 590, 790, { size: 28, fill: SG, weight: 700 }), m('rule', 8.5), .4);
+    show(word(p, '同除以 10', 905, 790, { size: 28, fill: SG, weight: 700 }), m('rule', 11), .4);
+  }],
+
+  ['simplest', '最簡整數比', (m, D) => {
+    const p = panel(0);
+    show(pill(p, '最簡整數比：前項、後項都是整數，而且互質', 800, 190, VX, { size: 32 }), m('def', .5), .5);
+    const R = [
+      [['48 : 36 = 4 : 3'], '同除以 12', 'int'],
+      [[F(2, 3), ' : ', F(5, 6), ' = 4 : 5'], '同乘以 6', 'frac'],
+      [['1.2 : 0.8 = 12 : 8 = 3 : 2'], '同乘以 10，再同除以 4', 'dec'],
+    ];
+    R.forEach(([parts, note, k], i) => {
+      const y = 340 + i * 160;
+      show(mth(p, parts, 240, y, { size: k === 'frac' ? 76 : 62 }), m(k, .3), .5);
+      show(word(p, note, 1100, y - 8, { size: 32, fill: SG, weight: 700, anchor: 'start' }), m(k, 2.5), .4);
+    });
+  }],
+
+  ['q2', '隨堂練習', () => { panel(0); }, { ask: done => quiz(BAND, [{
+    id: 'c-simplest', prompt: ['化成最簡整數比。'],
+    build: blanks([
+      { parts: ['45 : 60 = ', { box: '3' }, ' : ', { box: '4' }], why: '同除以最大公因數 15，得 3 : 4。', hint: '找 45 和 60 的最大公因數。',
+        fx: solWork([
+          { note: '同除以 15', m: ['45 : 60 = 3 : 4'], ok: true },
+        ], { col: 0, of: 3 }) },
+      { parts: [F(3, 4), ' : ', F(1, 6), ' = ', { box: '9' }, ' : ', { box: '2' }], why: '同乘以分母的最小公倍數 12：9 : 2。', hint: '同乘以 4 和 6 的最小公倍數。',
+        fx: solWork([
+          { note: '同乘以 12', m: ['(', F(3, 4), ' × 12) : (', F(1, 6), ' × 12)'] },
+          { m: ['= 9 : 2'], ok: true },
+        ], { col: 1, of: 3 }) },
+      { parts: ['0.25 : 1.5 = ', { box: '1' }, ' : ', { box: '6' }], why: '同乘以 4：0.25 × 4 = 1，1.5 × 4 = 6。', hint: '同乘以 100 再約分，或直接同乘以 4。',
+        fx: solWork([
+          { note: '同乘以 100', m: ['25 : 150'] },
+          { note: '同除以 25', m: ['1 : 6'], ok: true },
+        ], { col: 2, of: 3 }) },
+    ]),
+  }], done) }],
+
+  ['prop', '比例式', (m, D) => {
+    const p = panel(0);
+    const X = [560, 620, 680, 800, 920, 980, 1040], S = ['a', ':', 'b', '=', 'c', ':', 'd'], C = [VX, COL.chalk, CT, COL.chalk, CT, COL.chalk, VX];
+    S.forEach((s, i) => show(mth(p, [s], X[i], 320, { size: 96, fill: C[i], anchor: 'middle' }), m('def', 1 + i * .15), .4));
+    show(word(p, '比例式', 1250, 305, { size: 36, fill: SG, weight: 700, anchor: 'start' }), m('def', 5), .4);
+    brace(p, 680, 920, 352, false, '內項', CT, m('inner', .2));
+    brace(p, 560, 1040, 230, true, '外項', VX, m('outer', .2));
+    show(mth(p, [F('a', 'b'), ' = ', F('c', 'd')], 520, 560, { size: 84, anchor: 'middle' }), m('why', .3), .5);
+    show(word(p, '兩邊同乘以 bd', 820, 548, { size: 32, fill: SG, weight: 700 }), m('why', 3), .4);
+    show(mth(p, ['ad = bc'], 1120, 560, { size: 72, anchor: 'middle' }), m('rule', .3), .5);
+    show(pill(p, '外項乘積 = 內項乘積', 800, 720, SG, { size: 34 }), m('rule', 1.5), .5);
+  }],
+
+  ['solve', '解比例式', (m, D) => {
+    const p = panel(0);
+    const L = [['6 : 9 = x : 15', 'a', 0], ['9x = 6 × 15', 'a', 5], ['9x = 90', 'a', 8], ['x = 10', 'a', 10]];
+    L.forEach(([s, k, d], i) => show(mth(p, [s], 140, 230 + i * 110, { size: 54, fill: i === 3 ? SG : COL.chalk }), m(k, d), .4));
+    const R = [['(x + 1) : 4 = (x − 2) : 3', 0], ['3(x + 1) = 4(x − 2)', 4], ['3x + 3 = 4x − 8', 8.5], ['x = 11', 11.5]];
+    R.forEach(([s, d], i) => show(mth(p, [s], 780, 230 + i * 110, { size: 54, fill: i === 3 ? SG : COL.chalk }), m('b', d), .4));
+    show(pill(p, '外項乘積 = 內項乘積', 800, 730, SG, { size: 30 }), m('a', 1.5), .5);
+  }],
+
+  ['q3', '隨堂練習', () => { panel(0); }, { ask: done => quiz(BAND, [{
+    id: 'c-solve', prompt: ['解比例式。'],
+    build: blanks([
+      { parts: ['5 : 8 = x : 24      x = ', { box: '15' }], why: '外項乘積 = 內項乘積：8x = 5 × 24 = 120，x = 15。', hint: '外項是 5 和 24，內項是 8 和 x。',
+        fx: solWork([
+          { note: '外項乘積 = 內項乘積', m: ['8x = 5 × 24'] },
+          ['8x = 120'],
+          { m: ['x = 15'], ok: true },
+        ], { col: 0, of: 2 }) },
+      { parts: ['(x − 3) : 2 = (x + 1) : 4      x = ', { box: '7' }], why: '4(x − 3) = 2(x + 1)，4x − 12 = 2x + 2，x = 7。', hint: '外項是 x − 3 和 4，內項是 2 和 x + 1。',
+        fx: solWork([
+          { note: '外項乘積 = 內項乘積', m: ['4(x − 3) = 2(x + 1)'] },
+          ['4x − 12 = 2x + 2'],
+          ['2x = 14'],
+          { m: ['x = 7'], ok: true },
+        ], { col: 1, of: 2 }) },
+    ]),
+  }], done) }],
+
+  ['setr', '設 x = ar、y = br', (m, D) => {
+    const p = panel(0);
+    show(mth(p, ['x : y = 3 : 5，  x + y = 40'], 800, 210, { size: 64, anchor: 'middle' }), m('eq', .3), .5);
+    show(word(p, '設', 330, 335, { size: 40, fill: SG, weight: 700 }), m('set', .3), .4);
+    show(mth(p, ['x = 3r，  y = 5r    (r ≠ 0)'], 380, 350, { size: 60, fill: VX }), m('set', .8), .5);
+    show(mth(p, ['3r + 5r = 40'], 380, 470, { size: 60 }), m('sum', .5), .5);
+    show(mth(p, ['8r = 40，  r = 5'], 380, 580, { size: 60 }), m('sum', 4), .5);
+    show(mth(p, ['x = 15，  y = 25'], 800, 720, { size: 68, fill: SG, anchor: 'middle' }), m('ans', .5), .5);
+  }],
+
+  ['xy', '由 4x = 3y 求 x : y', (m, D) => {
+    const p = panel(0);
+    show(mth(p, ['4x = 3y'], 800, 220, { size: 76, anchor: 'middle' }), m('eq', .3), .5);
+    show(word(p, '兩邊同除以 12', 800, 320, { size: 32, fill: SG, weight: 700 }), m('div', .3), .4);
+    show(mth(p, [F('4x', 12), ' = ', F('3y', 12)], 560, 440, { size: 84, anchor: 'middle' }), m('div', 1), .5);
+    show(mth(p, [F('x', 3), ' = ', F('y', 4)], 1040, 440, { size: 84, anchor: 'middle' }), m('div', 2.5), .5);
+    show(mth(p, ['x : y = 3 : 4'], 800, 620, { size: 76, fill: SG, anchor: 'middle' }), m('ans', .3), .5);
+    show(pill(p, 'x 和 3 配對，y 和 4 配對', 800, 740, VX, { size: 30 }), m('ans', 3.5), .5);
+  }],
+
+  ['q4', '隨堂練習', () => { panel(0); }, { ask: done => quiz(SCREEN, [{
+    id: 'c-xy', prompt: ['若 5x = 2y（x、y 都不是 0），則 x : y = ？'],
+    build: choice([
+      [$m('5 : 2')],
+      [$m('2 : 5')],
+      [$m('5 : 7')],
+      [$m('2 : 7')],
+    ], 1, '兩邊同除以 10：x 配 2、y 配 5，x : y = 2 : 5。', [
+      '前後項放反了：5x = 2y 時，x 和 2 配對。',
+      null,
+      '不是把係數加起來；兩邊同除以 10 看看。',
+      '不是把係數加起來；兩邊同除以 10 看看。',
+    ], solWork([
+      { note: '兩邊同除以 10', m: [F('x', 2), ' = ', F('y', 5)] },
+      { m: ['x : y = 2 : 5'], ok: true },
+    ])),
+  }], done) }],
+
+  ['app1', '倍數問題', (m, D) => {
+    const p = panel(0);
+    show(word(p, '小美零用錢的 3 倍和小華零用錢的 4 倍一樣多，兩人共有 700 元', 800, 190, { size: 38 }), m('eq', .2), .4);
+    show(word(p, '設小美 x 元、小華 y 元', 800, 280, { size: 30, fill: COL.dim }), m('eq', 6), .4);
+    show(mth(p, ['3x = 4y'], 800, 380, { size: 64, anchor: 'middle' }), m('eq', 8), .4);
+    show(mth(p, ['x : y = 4 : 3'], 800, 480, { size: 64, fill: VX, anchor: 'middle' }), m('ratio', .4), .4);
+    show(mth(p, ['4r + 3r = 700，  r = 100'], 800, 590, { size: 60, anchor: 'middle' }), m('sum', 2), .5);
+    show(pill(p, '小美 400 元，小華 300 元', 800, 720, SG, { size: 34 }), m('ans', .4), .5);
+  }],
+
+  ['app2', '比例尺', (m, D) => {
+    const p = panel(0);
+    show(word(p, '比例尺 1 : 50000', 800, 170, { size: 38, weight: 700 }), m('scale', .3), .4);
+    const g = G(p, { o: 0 });
+    mk('rect', { x: 500, y: 220, width: 600, height: 60, rx: 8, fill: '#fbe9c6', stroke: '#c98a2a', 'stroke-width': 3 }, g);
+    for (let i = 0; i <= 6; i++) {
+      mk('path', { d: `M${500 + i * 100} 220V${i % 6 ? 250 : 280}`, stroke: '#c98a2a', 'stroke-width': 3 }, g);
+      T(g, String(i), { x: 500 + i * 100, y: 320, size: 26, fill: COL.dim, anchor: 'middle' });
+    }
+    T(g, '公分', { x: 1140, y: 262, size: 26, fill: COL.dim });
+    show(g, m('eq', .3), .5);
+    show(mth(p, ['1 : 50000 = 6 : x'], 800, 440, { size: 64, anchor: 'middle' }), m('eq', 3), .5);
+    show(mth(p, ['x = 300000'], 760, 550, { size: 64, fill: SG, anchor: 'middle' }), m('ans', .3), .5);
+    show(word(p, '公分', 1000, 540, { size: 36, fill: SG, weight: 700, anchor: 'start' }), m('ans', .8), .4);
+    show(pill(p, '300000 公分 = 3000 公尺 = 3 公里', 800, 700, VX, { size: 32 }), m('unit', .3), .5);
+  }],
+
+  ['q5', '隨堂練習', () => {
+    const p = panel(0);
+    show(word(p, '甲、乙兩箱蘋果的數量比是 4 : 3。', 800, 300, { size: 42 }), .3, .5);
+    show(word(p, '從甲箱拿 5 顆放進乙箱後，兩箱一樣多。', 800, 380, { size: 42 }), .6, .5);
+  }, { ask: done => quiz(BAND, [{
+    id: 'c-change', prompt: ['兩箱原來各有幾顆？'],
+    build: blanks([
+      { parts: ['甲箱原有 ', { box: '40' }, ' 顆'], why: '設甲 4r、乙 3r，4r − 5 = 3r + 5，r = 10，甲 40 顆。', hint: '設甲 4r 顆、乙 3r 顆，拿完後兩箱一樣多。',
+        fx: solWork([
+          { note: '設甲 4r 顆、乙 3r 顆', m: ['4r − 5 = 3r + 5'] },
+          ['r = 10'],
+          { m: ['4r = 40，  3r = 30'], ok: true },
+        ], { col: 0, of: 2 }) },
+      { parts: ['乙箱原有 ', { box: '30' }, ' 顆'], why: '3r = 3 × 10 = 30；驗算：40 − 5 = 35，30 + 5 = 35。', hint: '先求 r，乙箱是 3r。',
+        fx: solWork([
+          { note: '驗算', m: ['40 − 5 = 35'] },
+          { m: ['30 + 5 = 35'], ok: true },
+        ], { col: 1, of: 2 }) },
+    ]),
+  }], done) }],
+
+  ['wrap', '重點整理', (m) => {
+    const p = panel(0);
+    const items = [
+      ['a : b 的比值是 a ÷ b；同乘或同除以不是 0 的數，化成最簡整數比', 'w1', ['48 : 36 = 4 : 3'], SG],
+      ['比例式 a : b = c : d：外項乘積 = 內項乘積', 'w2', ['ad = bc'], VX],
+      ['x : y = a : b，可設 x = ar、y = br，再代入條件求 r', 'w3', ['x = 3r，  y = 5r'], CT],
+    ];
+    items.forEach(([str, mark, ex, color], i) => {
+      const g = G(p, { x: -16, y: 190 + i * 210, o: 0 });
+      mk('circle', { cx: 160, cy: -12, r: 26, fill: color }, g);
+      T(g, String(i + 1), { x: 160, y: -1, size: 30, fill: '#fff', weight: 700, anchor: 'middle' });
+      T(g, str, { x: 210, size: 34, weight: 600 });
+      M(g, ex, { x: 210, y: 82, size: 50, fill: color, anchor: 'start' });
+      tw(g, { o: 1, x: 0 }, m(mark), .6);
+    });
+  }],
+
+  ['final1', '本節練習', () => { panel(0); }, { ask: done => quiz(SCREEN, [{
+    id: 'p-calc', prompt: ['化簡與解比例式。'],
+    build: blanks([
+      { parts: [F(5, 6), ' : 1.25 = ', { box: '2' }, ' : ', { box: '3' }], why: '1.25 = 四分之五；同乘以 12 得 10 : 15，再同除以 5 得 2 : 3。', hint: '把 1.25 化成分數，再同乘以 6 和 4 的最小公倍數。',
+        fx: solWork([
+          { note: '1.25 化成分數', m: [F(5, 6), ' : ', F(5, 4)] },
+          { note: '同乘以 12', m: ['10 : 15'] },
+          { note: '同除以 5', m: ['2 : 3'], ok: true },
+        ], { col: 0, of: 2 }) },
+      { parts: ['x : 6 = 10 : 4      x = ', { box: '15' }], why: '4x = 6 × 10 = 60，x = 15。', hint: '外項乘積 = 內項乘積。',
+        fx: solWork([
+          { note: '外項乘積 = 內項乘積', m: ['4x = 6 × 10'] },
+          ['4x = 60'],
+          { m: ['x = 15'], ok: true },
+        ], { col: 1, of: 2 }) },
+    ]),
+  }], done, '本節練習 · 第 1 組，共 3 組') }],
+
+  ['final2', '本節練習', () => { panel(0); }, { ask: done => quiz(SCREEN, [{
+    id: 'p-apply', prompt: ['應用問題。'],
+    build: blanks([
+      { parts: ['比例尺 1 : 2000 的圖上 7 公分，實際是 ', { box: '140' }, ' 公尺'], why: '1 : 2000 = 7 : x，x = 14000 公分 = 140 公尺。', hint: '先算出實際幾公分，再換成公尺（100 公分 = 1 公尺）。',
+        fx: solWork([
+          ['1 : 2000 = 7 : x'],
+          ['x = 14000'],
+          { note: '14000 公分換成公尺', m: ['14000 ÷ 100 = 140'], ok: true },
+        ], { col: 0, of: 2 }) },
+      { parts: ['x : y = 2 : 7，y − x = 25，x = ', { box: '10' }], why: '設 x = 2r、y = 7r，7r − 2r = 5r = 25，r = 5，x = 10。', hint: '設 x = 2r、y = 7r，代入 y − x = 25。',
+        fx: solWork([
+          { note: '設 x = 2r、y = 7r', m: ['7r − 2r = 25'] },
+          ['5r = 25，  r = 5'],
+          { m: ['x = 2r = 10'], ok: true },
+        ], { col: 1, of: 2 }) },
+    ]),
+  }], done, '本節練習 · 第 2 組，共 3 組') }],
+
+  ['final3', '本節練習', () => { panel(0); }, { ask: done => quiz(SCREEN, [{
+    id: 'p-prop', prompt: ['若 a : b = 3 : 4，下面哪一個一定正確？'],
+    build: choice([
+      [$m('4a = 3b')],
+      [$m('3a = 4b')],
+      ['一定是 ', $m('a = 3'), '、', $m('b = 4')],
+      [$m('a + b = 7')],
+    ], 0, '外項乘積 = 內項乘積：a × 4 = b × 3，即 4a = 3b。', [
+      null,
+      '外項是 a 和 4，內項是 b 和 3：應該是 4a = 3b。',
+      'a = 6、b = 8 也可以，只要比是 3 : 4。',
+      'a = 6、b = 8 時 a + b = 14，不一定是 7。',
+    ], solWork([
+      { note: '外項乘積 = 內項乘積', m: ['a × 4 = b × 3'] },
+      { m: ['4a = 3b'], ok: true },
+    ])),
+  }], done, '本節練習 · 第 3 組，共 3 組') }],
+
+  ['finish', '完成', () => { panel(0); }, { ask: finishCard }],
+].map(([id, title, run, extra]) => ({ id, title, run, ...extra }));
+
+boot();
+</script>
+</body>
+</html>

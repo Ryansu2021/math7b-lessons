@@ -1,0 +1,358 @@
+<!doctype html>
+<html lang="zh-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>3-2 正比與反比 — 國中數學七下</title>
+<link rel="stylesheet" href="../lib/engine.css">
+<link rel="expect" href="#bar" blocking="render"><!-- hold the first frame until the player exists, so the page transition can run -->
+</head>
+<body>
+<script src="../lib/engine.js"></script>
+<script src="../solve.js?v=20261211a"></script>
+<script src="../meis.js?v=20261211a"></script>
+<link rel="stylesheet" href="../practice.css?v=20261211a">
+<script src="audio/zh-TW/timings.js"></script>
+<script>
+'use strict';
+// 3-2 正比與反比. Beat table and decisions: books/math7b/chapters/ch07.md.
+window.MEIS_BEATS = {};
+const CHAPTER = { number: 7, title: '3-2 正比與反比', minutes: 8, language: 'zh-TW', next: '../ch08/' };
+Object.assign(TRANSLATIONS.zh, { chapterNumber: '七年級下學期 · 第 3 章', chapterComplete: '3-2 完成' });
+
+const VX = '#6b46c1';    // x
+const VY = '#1f6fc5';    // y
+const CT = '#137a73';    // the constant k
+const SG = COL.task;     // the thing to watch, questions
+const OK = '#2f8a4a';    // is proportional
+const NO = '#d14b2b';    // is not
+
+/* ---------- chapter drawing helpers ---------- */
+const word = (p, str, x, y, { size = 34, fill = COL.chalk, anchor = 'middle', weight = 500, o = 0 } = {}) =>
+  T(p, str, { x, y, size, fill, anchor, weight, o });
+const showAll = (els, t0, step = .1) => els.forEach((e, i) => show(e, t0 + i * step, .4));
+const pill = (p, str, x, y, color, { size = 34, w } = {}) => {
+  const g = G(p, { o: 0 }), ww = w || str.length * size + 60;
+  mk('rect', { x: x - ww / 2, y: y - size * .95, width: ww, height: size * 1.6, rx: size * .8, fill: color }, g);
+  T(g, str, { x, y: y + size * .05, size, weight: 700, fill: '#fff', anchor: 'middle' });
+  return g;
+};
+// one line of maths, each token its own colour: items 'text' | { t, fill }; hidden until shown
+const row = (p, items, x, y, size = 64, anchor = 'start') => tokens(p, items, { x, y, size, anchor, o: 0 });
+// a hidden line of maths (M), left-aligned unless told otherwise
+const ml = (p, parts, x, y, { size = 56, fill = COL.chalk, anchor = 'start' } = {}) => M(p, parts, { x, y, size, fill, anchor, o: 0 });
+function ruleBox(p, parts, label, y, color, t0, w = 900, size = 52) {
+  const g = G(p, { o: 0, y: 14 });
+  mk('rect', { x: 800 - w / 2, y: y - 76, width: w, height: 160, rx: 22, fill: '#fff', stroke: color, 'stroke-width': 3 }, g);
+  M(g, parts, { x: 800, y: y + 4, size, fill: color });
+  T(g, label, { x: 800, y: y + 62, size: 30, weight: 700, fill: color, anchor: 'middle' });
+  tw(g, { o: 1, y: 0 }, t0, .6, out);
+  return g;
+}
+// a value table: rows of cells, the first column is the row header (math7b ch10). Returns lines, cells and centres.
+function table(p, x, y, cw, rh, rows, { size = 34, colors = [] } = {}) {
+  const W = cw.reduce((a, b) => a + b, 0), lines = G(p, { o: 0 }), n = rows.length;
+  for (let i = 0; i <= n; i++) mk('path', { d: `M${x} ${y + i * rh}H${x + W}`, stroke: i === 0 || i === n ? COL.chalk : '#d8d2c0', 'stroke-width': i === 0 || i === n ? 3 : 2 }, lines);
+  let cx = x;
+  cw.slice(0, -1).forEach((w, j) => { cx += w; mk('path', { d: `M${cx} ${y}V${y + n * rh}`, stroke: j === 0 ? COL.chalk : '#d8d2c0', 'stroke-width': j === 0 ? 2.5 : 2 }, lines); });
+  const X = j => x + cw.slice(0, j).reduce((a, b) => a + b, 0) + cw[j] / 2, Y = i => y + i * rh + rh / 2;
+  const cells = rows.map((r, i) => r.map((s, j) => T(p, s, { x: X(j), y: Y(i) + size * .36, size: j ? size : size * .82, anchor: 'middle', weight: j === 0 ? 700 : 500, fill: colors[i] || COL.chalk, o: 0 })));
+  return { lines, cells, X, Y, top: y, bottom: y + n * rh };
+}
+const showTable = (tb, t0, step = .08) => { show(tb.lines, t0, .4); tb.cells.forEach(r => r.forEach((c, j) => show(c, t0 + .2 + j * step, .3))); };
+// a times-arc from column a to column b, above (up) or below the table, with its label (parts for M)
+function hop(p, tb, a, b, up, label, color, t0) {
+  const x1 = tb.X(a), x2 = tb.X(b), y = up ? tb.top - 8 : tb.bottom + 8, h = 40 + (b - a) * 50;
+  const g = G(p);
+  const arcEl = path(g, `M${x1} ${y}Q${(x1 + x2) / 2} ${y + (up ? -h : h)} ${x2} ${y}`, { stroke: color, 'stroke-width': 3.5, fill: 'none' }, { d: 0 });
+  draw(arcEl, t0, .6);
+  show(M(g, label, { x: (x1 + x2) / 2, y: y + (up ? -h / 2 - 12 : h / 2 + 44), size: 38, fill: color, o: 0 }), t0 + .4, .3);
+  return g;   // hide it to make room for the next hop
+}
+const markOK = (p, x, y, ok, t0, size = 44) => show(word(p, ok ? '✓' : '✗', x, y, { size, fill: ok ? OK : NO, weight: 700 }), t0, .3);
+
+/* ---------- beats: [id, title, run(m, D), { ask }?] ---------- */
+const BEATS = [
+  ['intro', '3-2 正比與反比', (m, D) => {
+    const g = G(scene, { o: 0, y: 24 });
+    word(g, '七年級下學期 · 第 3 章', 800, 360, { size: 30, fill: COL.dim, o: 1 });
+    word(g, '3-2 正比與反比', 800, 470, { size: 88, weight: 600, o: 1 });
+    tw(g, { o: 1, y: 0 }, .2, 1.1, out);
+    hide(g, m('car', -.6), .5);
+    const p = panel(0);
+    show(word(p, '每小時開 60 公里，開了 x 小時，走了 y 公里', 800, 230, { size: 42 }), m('car', .2), .4);
+    show(word(p, '距離 = 速率 × 時間', 800, 340, { size: 34, fill: COL.dim }), m('eq', .1), .4);
+    showAll(row(p, [{ t: 'y', fill: VY }, ' = ', { t: '60', fill: CT }, { t: 'x', fill: VX }], 800, 490, 110, 'middle'), m('eq', 1.2), .25);
+    show(pill(p, '60：常數（固定的數）', 520, 680, CT, { size: 32, w: 420 }), m('const', .3), .4);
+    show(pill(p, 'x、y：變數（會改變）', 1080, 680, VX, { size: 32, w: 420 }), m('var', .3), .4);
+  }],
+
+  ['table', '列成表', (m, D) => {
+    const p = panel(0);
+    const tb = table(p, 280, 290, [280, 200, 200, 200, 200], 96, [['時間 x（小時）', '1', '2', '3', '4'], ['距離 y（公里）', '60', '120', '180', '240']], { size: 40, colors: [VX, VY] });
+    showTable(tb, m('tab', .2));
+    [hop(p, tb, 1, 2, true, ['× 2'], VX, m('x2', .2)), hop(p, tb, 1, 2, false, ['× 2'], VY, m('x2', 1.2))].forEach(e => hide(e, m('x3', -.1), .3));
+    hop(p, tb, 1, 3, true, ['× 3'], VX, m('x3', .2)); hop(p, tb, 1, 3, false, ['× 3'], VY, m('x3', 1.2));
+    show(ml(p, ['y ÷ x = 60'], 800, 690, { size: 60, fill: CT, anchor: 'middle' }), m('ratio', .3), .4);
+    show(pill(p, 'y 與 x 成正比', 800, 800, OK, { size: 34 }), m('name', .5), .5);
+  }],
+
+  ['define', '正比', (m, D) => {
+    const p = panel(0);
+    ruleBox(p, ['y = kx    (k ≠ 0)'], 'y 與 x 成正比', 260, VX, m('eq', .3));
+    show(ml(p, [F('y', 'x'), ' = k'], 800, 520, { size: 72, fill: CT, anchor: 'middle' }), m('ratio', .4), .5);
+    show(word(p, '（x ≠ 0）', 1010, 515, { size: 30, fill: COL.dim, anchor: 'start' }), m('ratio', 1.5), .4);
+    show(pill(p, '每一組的 y ÷ x 都一樣 → 正比', 800, 700, OK, { size: 34 }), m('check', .4), .5);
+  }],
+
+  ['judge', '判斷正比', (m, D) => {
+    const p = panel(0);
+    show(word(p, '一本 15 元，買 x 本付 y 元', 120, 150, { size: 32, anchor: 'start', weight: 700 }), m('a', .1), .4);
+    const A = table(p, 120, 180, [170, 110, 110, 110, 110], 64, [['x', '1', '2', '3', '4'], ['y', '15', '30', '45', '60']], { size: 32, colors: [VX, VY] });
+    showTable(A, m('a', .4));
+    show(ml(p, ['30 ÷ 2 = 45 ÷ 3 = 15'], 880, 270, { size: 46 }), m('a', 3), .4);
+    markOK(p, 1430, 268, true, m('a', 6));
+    show(word(p, '蠟燭點了 x 分鐘，剩下 y 公分', 120, 400, { size: 32, anchor: 'start', weight: 700 }), m('b', .1), .4);
+    const B = table(p, 120, 430, [170, 110, 110, 110, 110], 64, [['x', '1', '2', '3', '4'], ['y', '8', '6', '4', '2']], { size: 32, colors: [VX, VY] });
+    showTable(B, m('b', .4));
+    show(ml(p, ['8 ÷ 1 ≠ 6 ÷ 2'], 880, 520, { size: 46 }), m('b', 4), .4);
+    markOK(p, 1430, 518, false, m('b', 7));
+    show(ml(p, ['y = 2x + 1'], 120, 720, { size: 56 }), m('c', .2), .4);
+    show(word(p, '多了「+ 1」，y ÷ x 不固定', 880, 712, { size: 34, fill: SG, weight: 700, anchor: 'start' }), m('c', 2.5), .4);
+    markOK(p, 1430, 712, false, m('c', 3.5));
+  }],
+
+  ['q1', '隨堂練習', () => { panel(0); }, { ask: done => quiz(SCREEN, [{
+    id: 'c-direct', prompt: ['哪一個式子表示 y 與 x 成正比？'],
+    build: choice([
+      [$m('y = x + 5')],
+      [$m('xy = 5')],
+      [$m('y = 5x')],
+      [$m('y = 2x − 1')],
+    ], 2, 'y = 5x，y 永遠是 x 的 5 倍，y ÷ x = 5 固定，成正比。', [
+      '多了 + 5：x = 1 時 y = 6，x = 2 時 y = 7，y ÷ x 不固定。',
+      'xy = 5 是乘積固定，這是反比。',
+      null,
+      '多了 − 1：x = 1 時 y = 1，x = 2 時 y = 3，y ÷ x 不固定。',
+    ]),
+  }], done) }],
+
+  ['solve', '正比的求值', (m, D) => {
+    const p = panel(0);
+    show(word(p, 'y 與 x 成正比', 300, 160, { size: 34, fill: SG, weight: 700, anchor: 'start' }), .3, .4);
+    show(ml(p, ['x = 4,  y = 6'], 300, 250), m('given', .2), .4);
+    show(ml(p, ['y = kx'], 300, 350), m('set', .2), .4);
+    show(ml(p, ['6 = 4k'], 300, 450), m('sub', 1), .4);
+    show(word(p, '代入 x = 4、y = 6', 560, 442, { size: 28, fill: SG, weight: 700, anchor: 'start' }), m('sub', .4), .4);
+    show(ml(p, ['k = ', F(3, 2)], 300, 565, { fill: CT }), m('k', .2), .4);
+    show(ml(p, ['y = ', F(3, 2), 'x'], 1000, 350, { fill: VX }), m('rel', .2), .4);
+    show(word(p, '關係式', 1000, 260, { size: 30, fill: COL.dim, weight: 700, anchor: 'start' }), m('rel', .2), .4);
+    show(word(p, 'x = 10 時', 1000, 450, { size: 30, fill: SG, weight: 700, anchor: 'start' }), m('use', .2), .4);
+    show(ml(p, ['y = ', F(3, 2), ' × 10 = 15'], 1000, 565), m('use', 1.5), .4);
+  }],
+
+  ['q2', '隨堂練習', () => {
+    const p = panel(0);
+    show(ml(p, ['y = kx'], 800, 380, { size: 96, fill: VX, anchor: 'middle' }), .3, .5);
+  }, { ask: done => quiz(BAND, [{
+    id: 'c-k', prompt: ['已知 y 與 x 成正比，x = 3 時 y = 12。'],
+    build: blanks([
+      { parts: ['k = ', { box: '4' }], why: '12 = 3k，k = 4。', hint: '把 x = 3、y = 12 代入 y = kx。',
+        fx: solWork([
+          { note: '代入 x = 3、y = 12', m: ['12 = 3k'] },
+          { m: ['k = 4'], ok: true },
+        ], { col: 0, of: 2 }) },
+      { parts: ['x = −5 時，y = ', { box: '-20' }], why: 'y = 4x = 4 × (−5) = −20。', hint: '關係式是 y = 4x。',
+        fx: solWork([
+          { note: '關係式 y = 4x，代入 x = −5', m: ['y = 4 × (−5)'] },
+          { m: ['y = −20'], ok: true },
+        ], { col: 1, of: 2 }) },
+    ]),
+  }], done) }],
+
+  ['apply', '正比的應用', (m, D) => {
+    const p = panel(0);
+    show(word(p, '時薪固定，工作 8 小時拿到 1520 元；工作 20 小時拿到多少元？', 800, 170, { size: 36 }), m('prob', .2), .4);
+    show(word(p, '工作 x 小時，薪資 y 元', 300, 280, { size: 30, fill: COL.dim, weight: 700, anchor: 'start' }), m('set', .2), .4);
+    show(ml(p, ['y = kx'], 300, 370), m('set', 1.5), .4);
+    show(ml(p, ['1520 = 8k'], 300, 470), m('k', .2), .4);
+    show(ml(p, ['k = 190'], 300, 570, { fill: CT }), m('k', 2.5), .4);
+    show(word(p, '就是時薪 190 元', 620, 562, { size: 30, fill: CT, weight: 700, anchor: 'start' }), m('k', 3.5), .4);
+    show(ml(p, ['y = 190 × 20 = 3800'], 300, 690), m('use', 1.5), .4);
+    show(pill(p, '3800 元', 1120, 680, OK, { size: 34 }), m('use', 5), .4);
+  }],
+
+  ['q3', '隨堂練習', () => { panel(0); }, { ask: done => quiz(SCREEN, [{
+    id: 'c-copy', prompt: ['影印 30 張要 45 元，影印的價錢和張數成正比。'],
+    build: blanks([
+      { parts: ['影印 120 張要 ', { box: '180' }, ' 元'], why: '45 = 30k，k = 1.5；y = 1.5 × 120 = 180。', hint: '設 y = kx，先用 30 張、45 元求 k。',
+        fx: solWork([
+          { note: '設 y = kx，代入 x = 30、y = 45', m: ['45 = 30k'] },
+          ['k = ', F(45, 30), ' = ', F(3, 2)],
+          { note: '代入 x = 120', m: ['y = ', F(3, 2), ' × 120 = 180'], ok: true },
+        ]) },
+    ]),
+  }], done) }],
+
+  ['inverse', '另一種變化', (m, D) => {
+    const p = panel(0);
+    show(word(p, '開車到 240 公里外，時速 x 公里，要開 y 小時', 800, 150, { size: 40 }), m('prob', .2), .4);
+    const tb = table(p, 280, 320, [280, 200, 200, 200, 200], 96, [['時速 x（公里）', '20', '40', '60', '80'], ['時間 y（小時）', '12', '6', '4', '3']], { size: 40, colors: [VX, VY] });
+    showTable(tb, m('tab', .2));
+    [hop(p, tb, 1, 2, true, ['× 2'], VX, m('x2', .2)), hop(p, tb, 1, 2, false, ['× ', F(1, 2)], VY, m('x2', 1.5))].forEach(e => hide(e, m('x3', -.1), .3));
+    hop(p, tb, 1, 3, true, ['× 3'], VX, m('x3', .2)); hop(p, tb, 1, 3, false, ['× ', F(1, 3)], VY, m('x3', 1.5));
+    show(ml(p, ['20 × 12 = 40 × 6 = 60 × 4 = 240'], 800, 760, { size: 44, anchor: 'middle' }), m('prod', .3), .4);
+    show(ml(p, ['xy = 240'], 800, 850, { size: 56, fill: CT, anchor: 'middle' }), m('prod', 2.2), .4);
+  }],
+
+  ['invdef', '反比', (m, D) => {
+    const p = panel(0);
+    ruleBox(p, ['xy = k    (k ≠ 0)'], 'y 與 x 成反比', 260, VY, m('eq', .3));
+    show(ml(p, ['y = ', F('k', 'x')], 800, 520, { size: 72, fill: CT, anchor: 'middle' }), m('frac', .4), .5);
+    show(pill(p, '每一組的 x × y 都一樣 → 反比', 800, 700, OK, { size: 34 }), m('check', .4), .5);
+  }],
+
+  ['judge2', '判斷反比', (m, D) => {
+    const p = panel(0);
+    show(word(p, '600 元買單價 x 元的筆，可買 y 枝', 120, 150, { size: 32, anchor: 'start', weight: 700 }), m('a', .1), .4);
+    const A = table(p, 120, 180, [170, 110, 110, 110, 110], 64, [['x', '10', '20', '30', '40'], ['y', '60', '30', '20', '15']], { size: 32, colors: [VX, VY] });
+    showTable(A, m('a', .4));
+    show(ml(p, ['10 × 60 = 20 × 30 = 600'], 830, 270, { size: 44 }), m('a', 3), .4);
+    markOK(p, 1470, 268, true, m('a', 7));
+    show(word(p, '一天 24 小時，白天 x 小時、晚上 y 小時', 120, 400, { size: 32, anchor: 'start', weight: 700 }), m('b', .1), .4);
+    const B = table(p, 120, 430, [170, 110, 110, 110, 110], 64, [['x', '10', '12', '13', '14'], ['y', '14', '12', '11', '10']], { size: 32, colors: [VX, VY] });
+    showTable(B, m('b', .4));
+    show(ml(p, ['x + y = 24'], 830, 500, { size: 44 }), m('b', 4), .4);
+    show(ml(p, ['10 × 14 ≠ 12 × 12'], 830, 570, { size: 44 }), m('b', 6), .4);
+    markOK(p, 1470, 540, false, m('b', 8));
+    show(pill(p, 'x 變大、y 變小，不一定是反比', 800, 740, SG, { size: 34 }), m('note', .4), .5);
+  }],
+
+  ['q4', '隨堂練習', () => { panel(0); }, { ask: done => quiz(SCREEN, [{
+    id: 'c-inverse', prompt: ['哪一個式子表示 y 與 x 成反比？'],
+    build: choice([
+      [$m('y = 12x')],
+      [$m('xy = 12')],
+      [$m('x + y = 12')],
+      [$m('y = x − 12')],
+    ], 1, 'xy = 12，x 和 y 的乘積固定，成反比。', [
+      'y = 12x 是 y ÷ x 固定，這是正比。',
+      null,
+      'x + y = 12 是和固定：x = 2 時 y = 10，x = 4 時 y = 8，乘積不固定。',
+      'x = 13 時 y = 1，x = 14 時 y = 2，乘積不固定。',
+    ]),
+  }], done) }],
+
+  ['solve2', '反比的求值', (m, D) => {
+    const p = panel(0);
+    show(word(p, 'y 與 x 成反比', 300, 160, { size: 34, fill: SG, weight: 700, anchor: 'start' }), .3, .4);
+    show(ml(p, ['x = 4,  y = −6'], 300, 250), m('given', .2), .4);
+    show(ml(p, ['xy = k'], 300, 350), m('set', .2), .4);
+    show(ml(p, ['k = 4 × (−6) = −24'], 300, 450, { fill: CT }), m('k', .3), .4);
+    show(word(p, '關係式', 1000, 260, { size: 30, fill: COL.dim, weight: 700, anchor: 'start' }), m('rel', .2), .4);
+    show(ml(p, ['xy = −24'], 1000, 350, { fill: VY }), m('rel', .2), .4);
+    show(word(p, 'y = 8 時', 300, 552, { size: 30, fill: SG, weight: 700, anchor: 'start' }), m('use', .2), .4);
+    show(ml(p, ['x × 8 = −24'], 300, 650), m('use', .8), .4);
+    show(ml(p, ['x = −3'], 300, 750, { fill: VX }), m('use', 3.5), .4);
+  }],
+
+  ['q5', '隨堂練習', () => {
+    const p = panel(0);
+    show(ml(p, ['xy = k'], 800, 380, { size: 96, fill: VY, anchor: 'middle' }), .3, .5);
+  }, { ask: done => quiz(BAND, [{
+    id: 'c-k2', prompt: ['已知 y 與 x 成反比，x = 3 時 y = 8。'],
+    build: blanks([
+      { parts: ['k = ', { box: '24' }], why: 'k = 3 × 8 = 24。', hint: '把 x = 3、y = 8 代入 xy = k。',
+        fx: solWork([
+          { note: '代入 x = 3、y = 8', m: ['k = 3 × 8'] },
+          { m: ['k = 24'], ok: true },
+        ], { col: 0, of: 2 }) },
+      { parts: ['x = 6 時，y = ', { box: '4' }], why: '6y = 24，y = 4。', hint: '關係式是 xy = 24。',
+        fx: solWork([
+          { note: '關係式 xy = 24，代入 x = 6', m: ['6y = 24'] },
+          { m: ['y = 4'], ok: true },
+        ], { col: 1, of: 2 }) },
+    ]),
+  }], done) }],
+
+  ['apply2', '反比的應用', (m, D) => {
+    const p = panel(0);
+    show(word(p, '路程固定。時速 12 公里要騎 5 小時；時速 15 公里要騎幾小時？', 800, 170, { size: 36 }), m('prob', .2), .4);
+    show(word(p, '時速 x 公里，時間 y 小時', 300, 280, { size: 30, fill: COL.dim, weight: 700, anchor: 'start' }), m('prob', 4), .4);
+    show(ml(p, ['xy = k'], 300, 370), m('k', .2), .4);
+    show(ml(p, ['k = 12 × 5 = 60'], 300, 470, { fill: CT }), m('k', 1.5), .4);
+    show(word(p, '就是路程 60 公里', 760, 462, { size: 30, fill: CT, weight: 700, anchor: 'start' }), m('k', 4.5), .4);
+    show(ml(p, ['15y = 60'], 300, 580), m('use', .5), .4);
+    show(ml(p, ['y = 4'], 300, 680, { fill: VY }), m('use', 3.5), .4);
+    show(pill(p, '4 小時', 1100, 670, OK, { size: 34 }), m('use', 5), .4);
+  }],
+
+  ['rect', '長方形的面積', (m, D) => {
+    const p = panel(0);
+    const r = G(p, { o: 0 });
+    mk('rect', { x: 140, y: 300, width: 380, height: 220, fill: '#ece6fb', stroke: VX, 'stroke-width': 4 }, r);
+    T(r, '長', { x: 330, y: 570, size: 32, weight: 700, fill: VX, anchor: 'middle' });
+    T(r, '寬', { x: 100, y: 420, size: 32, weight: 700, fill: VY, anchor: 'middle' });
+    show(r, .3, .5);
+    show(word(p, '面積 = 長 × 寬', 1060, 230, { size: 48, weight: 700 }), m('area', .2), .4);
+    show(pill(p, '寬固定 → 面積與長成正比', 1060, 380, OK, { size: 34, w: 620 }), m('w', .3), .4);
+    show(pill(p, '面積固定 → 長與寬成反比', 1060, 510, VY, { size: 34, w: 620 }), m('a', .3), .4);
+    show(word(p, '距離 = 速率 × 時間', 1060, 650, { size: 40, weight: 700 }), m('dist', .2), .4);
+    show(word(p, '速率固定 → 距離與時間成正比；距離固定 → 速率與時間成反比', 800, 760, { size: 30, fill: COL.dim }), m('dist', 1.5), .4);
+  }],
+
+  ['wrap', '重點整理', (m) => {
+    const p = panel(0);
+    const items = [
+      ['y = kx（k ≠ 0）：y ÷ x 固定，y 與 x 成正比', 'w1', ['y = 60x'], VX],
+      ['xy = k（k ≠ 0）：x × y 固定，y 與 x 成反比', 'w2', ['xy = 240'], VY],
+      ['代入一組數求 k，寫出關係式，再代入求另一個數', 'w3', ['6 = 4k,   k = ', F(3, 2)], CT],
+    ];
+    items.forEach(([str, mark, ex, color], i) => {
+      const g = G(p, { x: -16, y: 190 + i * 210, o: 0 });
+      mk('circle', { cx: 160, cy: -12, r: 26, fill: color }, g);
+      T(g, String(i + 1), { x: 160, y: -1, size: 30, fill: '#fff', weight: 700, anchor: 'middle' });
+      T(g, str, { x: 210, size: 34, weight: 600 });
+      M(g, ex, { x: 210, y: 86, size: 50, fill: color, anchor: 'start' });
+      tw(g, { o: 1, x: 0 }, m(mark), .6);
+    });
+  }],
+
+  ['final1', '本節練習', () => { panel(0); }, { ask: done => quiz(SCREEN, [{
+    id: 'p-value', prompt: ['（1）y 與 x 成正比，x = 5 時 y = −6。（2）y 與 x 成反比，x = −5 時 y = −6。'],
+    build: blanks([
+      { parts: ['（1）x = −10 時，y = ', { box: '12' }], why: '−6 = 5k，k = −1.2；y = −1.2 × (−10) = 12。', hint: '設 y = kx，先求 k。',
+        fx: solWork([
+          { note: '設 y = kx，代入 x = 5、y = −6', m: ['−6 = 5k,   k = −', F(6, 5)] },
+          { note: '代入 x = −10', m: ['y = (−', F(6, 5), ') × (−10) = 12'], ok: true },
+        ], { col: 0, of: 2 }) },
+      { parts: ['（2）y = 2 時，x = ', { box: '15' }], why: 'k = (−5) × (−6) = 30；2x = 30，x = 15。', hint: '設 xy = k，先求 k。',
+        fx: solWork([
+          { note: '設 xy = k，代入 x = −5、y = −6', m: ['k = (−5) × (−6) = 30'] },
+          { note: '代入 y = 2', m: ['2x = 30,   x = 15'], ok: true },
+        ], { col: 1, of: 2 }) },
+    ]),
+  }], done, '本節練習 · 第 1 組，共 2 組') }],
+
+  ['final2', '本節練習', () => { panel(0); }, { ask: done => quiz(SCREEN, [{
+    id: 'p-which', prompt: ['下面哪一個敘述中，y 與 x 成反比？'],
+    build: choice([
+      ['周長 30 公分的長方形，長 x 公分、寬 y 公分'],
+      ['面積 30 平方公分的長方形，長 x 公分、寬 y 公分'],
+      ['定價 x 元的書打八折，售價 y 元'],
+      ['全班 24 人，男生 x 人、女生 y 人'],
+    ], 1, '長 × 寬 = 面積：xy = 30，乘積固定，成反比。', [
+      '長 + 寬 = 15，是和固定，乘積不固定，不是反比。',
+      null,
+      '售價是定價的 0.8 倍：y = 0.8x，這是正比。',
+      'x + y = 24，是和固定，既不是正比也不是反比。',
+    ]),
+  }], done, '本節練習 · 第 2 組，共 2 組') }],
+
+  ['finish', '完成', () => { panel(0); }, { ask: finishCard }],
+].map(([id, title, run, extra]) => ({ id, title, run, ...extra }));
+
+boot();
+</script>
+</body>
+</html>
