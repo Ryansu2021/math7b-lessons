@@ -82,11 +82,12 @@ window.TIMINGS = {
   ]
  },
  "line": {
-  "dur": 23.232,
+  "dur": 36.888,
   "marks": {
    "line": 0.103,
    "more": 4.561,
-   "rule": 14.255
+   "rule": 14.255,
+   "off": 23.231
   },
   "cues": [
    [
@@ -100,6 +101,14 @@ window.TIMINGS = {
    [
     14.255,
     "\u4e8b\u5be6\u4e0a\uff0c\u4e8c\u5143\u4e00\u6b21\u65b9\u7a0b\u5f0f\u7684\u5716\u5f62\u662f\u4e00\u689d\u76f4\u7dda\uff1b\u76f4\u7dda\u4e0a\u6bcf\u4e00\u9ede\u7684\u5750\u6a19\uff0c\u90fd\u662f\u65b9\u7a0b\u5f0f\u7684\u89e3\u3002"
+   ],
+   [
+    23.231,
+    "\u53cd\u904e\u4f86\uff0c\u5982\u679c\u4e0d\u662f\u5728\u9019\u689d\u76f4\u7dda\u4e0a\u7684\u9ede\uff0c\u5c31\u4e0d\u662f\u65b9\u7a0b\u5f0f\u7684\u89e3\u3002"
+   ],
+   [
+    29.308,
+    "\u50cf x \u662f 2\u3001y \u662f 3 \u7684\u9ede\uff0c\u4e8c\u52a0\u4e09\u7b49\u65bc\u4e94\uff0c\u4e0d\u7b49\u65bc\u4e09\uff0c\u6240\u4ee5\u5b83\u4e0d\u662f\u89e3\u3002"
    ]
   ]
  },

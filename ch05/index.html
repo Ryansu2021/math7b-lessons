@@ -12,7 +12,7 @@
 <script src="../solve.js?v=20261211c"></script>
 <script src="../meis.js?v=20261211a"></script>
 <link rel="stylesheet" href="../practice.css?v=20261211a">
-<script src="audio/zh-TW/timings.js?v=20261211d"></script>
+<script src="audio/zh-TW/timings.js?v=20261211e"></script>
 <script>
 'use strict';
 // 2-2 二元一次方程式的圖形. Beat table and decisions: books/math7b/chapters/ch05.md.
@@ -164,6 +164,10 @@ const BEATS = [
     show(M(p, ['0.5 + 2.5 = 3'], { x: 1180, y: 330, size: 48, fill: SG, o: 0 }), m('more', 2.2), .4);
     show(pill(p, '二元一次方程式的圖形是一條直線', 1180, 470, VX, { size: 30 }), m('rule', .5), .5);
     show(word(p, '直線上每一點的坐標，都是方程式的解', 1180, 560, { size: 30, weight: 600 }), m('rule', 4.5), .5);
+    // the converse: a point off the line is not a solution
+    pt(pl, p, 2, 3, m('off', .8), { color: COL.bad, label: '(2, 3)', dx: 16, dy: -12 });
+    show(M(p, ['2 + 3 = 5 ≠ 3'], { x: 1180, y: 660, size: 44, fill: COL.bad, o: 0 }), m('off', 2.6), .4);
+    show(word(p, '不在直線上的點，就不是方程式的解', 1180, 740, { size: 30, weight: 600, fill: COL.bad }), m('off', 4.6), .5);
   }],
 
   ['q1', '隨堂練習', () => { panel(0); }, { ask: done => quiz(SCREEN, [{
