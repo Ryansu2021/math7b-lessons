@@ -1,0 +1,383 @@
+<!doctype html>
+<html lang="zh-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>4-2 解一元一次不等式 — 國中數學七下</title>
+<link rel="stylesheet" href="../lib/engine.css">
+<link rel="expect" href="#bar" blocking="render"><!-- hold the first frame until the player exists, so the page transition can run -->
+</head>
+<body>
+<script src="../lib/engine.js"></script>
+<script src="../solve.js?v=20261211a"></script>
+<script src="../meis.js?v=20261211a"></script>
+<link rel="stylesheet" href="../practice.css?v=20261211a">
+<script src="audio/zh-TW/timings.js"></script>
+<script>
+'use strict';
+// 4-2 解一元一次不等式. Beat table and decisions: books/math7b/chapters/ch09.md.
+window.MEIS_BEATS = {};
+const CHAPTER = { number: 9, title: '4-2 解一元一次不等式', minutes: 8, language: 'zh-TW', next: '../ch10/' };
+Object.assign(TRANSLATIONS.zh, { chapterNumber: '七年級下學期 · 第 4 章', chapterComplete: '4-2 完成' });
+
+const VX = '#6b46c1';    // x and the solutions drawn on the number line
+const SG = COL.task;     // inequality signs, questions, the thing to watch
+const OK = '#2f8a4a';    // holds
+const NO = '#d14b2b';    // does not hold
+
+/* ---------- chapter drawing helpers ---------- */
+const word = (p, str, x, y, { size = 34, fill = COL.chalk, anchor = 'middle', weight = 500, o = 0 } = {}) =>
+  T(p, str, { x, y, size, fill, anchor, weight, o });
+const showAll = (els, t0, step = .1) => els.forEach((e, i) => show(e, t0 + i * step, .4));
+const pill = (p, str, x, y, color, { size = 34, w } = {}) => {
+  const g = G(p, { o: 0 }), ww = w || str.length * size + 60;
+  mk('rect', { x: x - ww / 2, y: y - size * .95, width: ww, height: size * 1.6, rx: size * .8, fill: color }, g);
+  T(g, str, { x, y: y + size * .05, size, weight: 700, fill: '#fff', anchor: 'middle' });
+  return g;
+};
+// one line of maths, each token its own colour: items 'text' | { t, fill }; hidden until shown
+const row = (p, items, x, y, size = 64, anchor = 'start') => tokens(p, items, { x, y, size, anchor, o: 0 });
+const ineq = (p, l, s, r, x, y, size = 80) => row(p, [{ t: l, fill: VX }, { t: ` ${s} `, fill: SG }, r], x, y, size, 'middle');
+
+// a number line from v0 to v1, one unit = u px, 0 at x = ox; drawn in at t0. Returns X(v).
+function numLine(p, y, t0, { v0 = -5, v1 = 5, u = 100, ox = 800 } = {}) {
+  const X = v => ox + v * u, g = G(p, { o: 0 });
+  mk('path', { d: `M${X(v0) - 40} ${y}H${X(v1) + 40}`, stroke: COL.chalk, 'stroke-width': 3 }, g);
+  mk('path', { d: `M${X(v1) + 26} ${y - 10}L${X(v1) + 42} ${y}L${X(v1) + 26} ${y + 10}`, stroke: COL.chalk, 'stroke-width': 3, fill: 'none' }, g);
+  for (let v = v0; v <= v1; v++) {
+    mk('path', { d: `M${X(v)} ${y - 9}V${y + 9}`, stroke: COL.chalk, 'stroke-width': 2.5 }, g);
+    M(g, [v < 0 ? '−' + (-v) : String(v)], { x: X(v), y: y + 46, size: 30, fill: COL.dim });
+  }
+  show(g, t0, .5);
+  return X;
+}
+// the solutions: a thick violet stroke from a to b (b may run off the line: then it ends in an arrow)
+function band(p, a, b, y, t0, arrow = 0) {
+  const g = G(p);
+  const ln = path(g, `M${a} ${y}H${b}`, { stroke: VX, 'stroke-width': 9, 'stroke-linecap': 'round' }, { d: 0 });
+  draw(ln, t0, .7);
+  if (arrow) show(path(g, `M${b - 18 * arrow} ${y - 14}L${b + 4 * arrow} ${y}L${b - 18 * arrow} ${y + 14}`, { stroke: VX, 'stroke-width': 7, fill: 'none', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, { o: 0 }), t0 + .6, .2);
+  return g;
+}
+// an end point: solid = included (≥, ≤), hollow = not included (>, <)
+function endDot(p, x, y, solid, t0) {
+  const g = G(p, { x, y, o: 0, s: .4 });
+  mk('circle', { cx: 0, cy: 0, r: 14, fill: solid ? VX : COL.board, stroke: VX, 'stroke-width': 5 }, g);
+  pop(g, t0);
+  return g;
+}
+// a speed sign: max = red ring, min = blue disc with a bar under the number
+function sign(p, x, y, n, min) {
+  const g = G(p, { x, y, o: 0, s: .5 });
+  if (min) {
+    mk('circle', { cx: 0, cy: 0, r: 82, fill: '#1f6fc5' }, g);
+    T(g, n, { x: 0, y: 14, size: 64, weight: 700, fill: '#fff', anchor: 'middle' });
+    mk('path', { d: 'M-40 34H40', stroke: '#fff', 'stroke-width': 6 }, g);
+  } else {
+    mk('circle', { cx: 0, cy: 0, r: 82, fill: '#fff', stroke: '#d0312d', 'stroke-width': 16 }, g);
+    T(g, n, { x: 0, y: 20, size: 60, weight: 700, fill: COL.chalk, anchor: 'middle' });
+  }
+  return g;
+}
+
+const LC = '#2f8a4a';    // the common denominator
+// a dot on the number line (a plain marked point, not an end of the solutions)
+function pt(p, x, y, color, t0) {
+  const g = G(p, { x, y, o: 0, s: .4 });
+  mk('circle', { cx: 0, cy: 0, r: 13, fill: color }, g);
+  pop(g, t0);
+  return g;
+}
+const arc = (p, a, b, y, up, color, hgt = 70) => path(p, `M${a} ${y}Q${(a + b) / 2} ${y + (up ? -hgt : hgt)} ${b} ${y}`, { stroke: color, 'stroke-width': 3.5, fill: 'none' }, { d: 0 });
+function ruleBox(p, parts, label, y, color, t0, w = 1000, size = 46) {
+  const g = G(p, { o: 0, y: 14 });
+  mk('rect', { x: 800 - w / 2, y: y - 70, width: w, height: 150, rx: 22, fill: '#fff', stroke: color, 'stroke-width': 3 }, g);
+  M(g, parts, { x: 800, y: y + 4, size, fill: color });
+  T(g, label, { x: 800, y: y + 58, size: 30, weight: 700, fill: color, anchor: 'middle' });
+  tw(g, { o: 1, y: 0 }, t0, .6, out);
+  return g;
+}
+// move token i of row A to the other side: it lifts, travels to the end and turns into newParts (math7a ch10)
+function moveTerm(p, A, i, newParts, t0) {
+  const tok = A[i], w = tok._w;
+  A.slice(i + 1).forEach(e => tw(e, { x: e._px - w }, t0 + .3, .6));
+  const nw = M(p, newParts, { size: A.size, fill: SG, y: A.y, o: 0 });
+  const end0 = A.x + A.w - w, cx = end0 + nw._w / 2;
+  put(nw, { x: cx });
+  tw(tok, { y: A.y - 80 }, t0, .3);
+  tw(tok, { x: cx }, t0 + .2, .7);
+  tw(tok, { y: A.y }, t0 + .8, .3);
+  hide(tok, t0 + 1.1, .2); show(nw, t0 + 1.1, .3);
+  return end0 + nw._w;
+}
+
+/* ---------- beats: [id, title, run(m, D), { ask }?] ---------- */
+const BEATS = [
+  ['intro', '4-2 解一元一次不等式', (m, D) => {
+    const g = G(scene, { o: 0, y: 24 });
+    word(g, '七年級下學期 · 第 4 章', 800, 360, { size: 30, fill: COL.dim, o: 1 });
+    word(g, '4-2 解一元一次不等式', 800, 470, { size: 88, weight: 600, o: 1 });
+    tw(g, { o: 1, y: 0 }, .2, 1.1, out);
+    hide(g, m('eq', -.6), .5);
+    const p = panel(0);
+    showAll(row(p, ['2', { t: ' < ', fill: SG }, '5'], 300, 200, 68), m('eq', .2), .2);
+    showAll(row(p, ['2 + 3', { t: ' < ', fill: SG }, '5 + 3'], 300, 310, 68), m('add', .2), .2);
+    showAll(row(p, ['5', { t: ' < ', fill: SG }, '8'], 300, 420, 68), m('add', 2.4), .2);
+    const X = numLine(p, 600, m('eq', .8), { v0: -2, v1: 9, u: 100, ox: 450 });
+    pt(p, X(2), 600, COL.dim, m('eq', 1.2)); pt(p, X(5), 600, COL.dim, m('eq', 1.6));
+    draw(arc(p, X(2), X(5), 585, true, VX, 70), m('line', .3), .7);
+    draw(arc(p, X(5), X(8), 585, true, VX, 90), m('line', .9), .7);
+    pt(p, X(5), 600, VX, m('line', 1)); pt(p, X(8), 600, VX, m('line', 1.6));
+    show(word(p, '+3', (X(2) + X(5)) / 2, 495, { size: 30, fill: VX, weight: 700 }), m('line', .8), .3);
+    show(word(p, '+3', (X(5) + X(8)) / 2, 478, { size: 30, fill: VX, weight: 700 }), m('line', 1.4), .3);
+    show(pill(p, '兩邊同加、同減一個數：不等號方向不變', 760, 760, SG, { size: 30 }), m('sub', .5), .5);
+  }],
+
+  ['mulpos', '同乘以正數', (m, D) => {
+    const p = panel(0);
+    showAll(row(p, ['2', { t: ' < ', fill: SG }, '5'], 800, 200, 72, 'middle'), m('eq', 1), .2);
+    showAll(row(p, ['2 × 3', { t: ' ? ', fill: SG }, '5 × 3'], 800, 330, 72, 'middle'), m('mul', .2), .2);
+    showAll(row(p, ['6', { t: ' < ', fill: SG }, '15'], 800, 460, 72, 'middle'), m('keep', .2), .2);
+    show(word(p, '✓ 方向不變', 1100, 450, { size: 36, fill: OK, weight: 700, anchor: 'start' }), m('keep', 1.5), .4);
+    show(pill(p, '同乘或同除以正數：不等號方向不變', 800, 640, SG, { size: 32 }), m('div', .3), .5);
+  }],
+
+  ['mulneg', '同乘以負數', (m, D) => {
+    const p = panel(0);
+    showAll(row(p, ['2', { t: ' < ', fill: SG }, '5'], 300, 180, 64), m('eq', .8), .2);
+    show(M(p, ['2 × (−1) = −2'], { x: 300, y: 290, size: 56, anchor: 'start', o: 0 }), m('mul', .5), .4);
+    show(M(p, ['5 × (−1) = −5'], { x: 780, y: 290, size: 56, anchor: 'start', o: 0 }), m('mul', 1.5), .4);
+    const X = numLine(p, 580, m('eq', 1.5), { v0: -6, v1: 6, u: 100, ox: 800 });
+    pt(p, X(2), 580, COL.dim, m('eq', 2)); pt(p, X(5), 580, COL.dim, m('eq', 2.3));
+    draw(arc(p, X(2), X(-2), 565, true, VX, 90), m('mul', .6), .7);
+    draw(arc(p, X(5), X(-5), 565, true, VX, 160), m('mul', 1.6), .8);
+    pt(p, X(-2), 580, VX, m('mul', 1.2)); pt(p, X(-5), 580, VX, m('mul', 2.3));
+    show(word(p, '−2 在 −5 的右邊', X(-3.5), 680, { size: 28, fill: VX, weight: 700 }), m('line', .4), .4);
+    const R = row(p, ['−2', { t: ' > ', fill: NO }, '−5'], 300, 410, 72);
+    showAll(R, m('flip', .2), .2);
+    show(pill(p, '同乘以負數：不等號變方向', 980, 395, NO, { size: 32 }), m('flip', 1.2), .5);
+  }],
+
+  ['rules', '不等式的運算規則', (m, D) => {
+    const p = panel(0);
+    ruleBox(p, ['a > b  →  a + c > b + c，a − c > b − c'], '同加、同減：方向不變', 220, SG, m('a', .2));
+    ruleBox(p, ['a > b，c > 0  →  ac > bc，a ÷ c > b ÷ c'], '同乘、同除以正數：方向不變', 420, VX, m('b', .2));
+    ruleBox(p, ['a > b，c < 0  →  ac < bc，a ÷ c < b ÷ c'], '同乘、同除以負數：方向改變', 620, NO, m('c', .2));
+  }],
+
+  ['q1', '隨堂練習', () => { panel(0); }, { ask: done => quiz(SCREEN, [{
+    id: 'c-neg', prompt: ['−3x < 12，兩邊同除以 −3，得到哪一個？'],
+    build: choice([
+      [$m('x < −4')],
+      [$m('x > −4')],
+      [$m('x < 4')],
+      [$m('x > 4')],
+    ], 1, '除以負數，不等號變方向：x > 12 ÷ (−3)，x > −4。', [
+      '除以負數，不等號要變方向。',
+      null,
+      '12 ÷ (−3) 是 −4，而且不等號要變方向。',
+      '12 ÷ (−3) 是 −4，不是 4。',
+    ], solWork([
+      { note: '兩邊同除以 −3，不等號變方向', m: ['x > 12 ÷ (−3)'] },
+      { m: ['x > −4'], ok: true },
+    ])),
+  }], done) }],
+
+  ['solve1', '移項法則', (m, D) => {
+    const p = panel(0);
+    const A = row(p, ['x', ' − 4', ' < ', '6'], 400, 200, 72);
+    showAll(A, m('eq', .2));
+    const a1 = arc(p, A[1]._px, A.x + A.w - 10, 130, true, SG, 40);
+    draw(a1, m('move', .1), .5); hide(a1, m('move', 1.7), .3);
+    moveTerm(p, A, 1, [' + 4'], m('move', .5));
+    showAll(row(p, ['x', ' < ', { t: '10', fill: VX }], 400, 320, 72), m('ans', .2), .2);
+    show(word(p, '移到另一邊：減變加', 1080, 200, { size: 30, fill: SG, weight: 700, anchor: 'start' }), m('move', 1.6), .4);
+    showAll(row(p, ['−3x', ' > ', '12'], 400, 480, 72), m('eq2', .2));
+    showAll(row(p, ['x', { t: ' < ', fill: NO }, '12 ÷ (−3)'], 400, 600, 72), m('div', .5), .3);
+    show(pill(p, '除以負數 → 變號', 1150, 585, NO, { size: 30 }), m('div', 1.5), .4);
+    showAll(row(p, ['x', ' < ', { t: '−4', fill: VX }], 400, 720, 72), m('ans2', .2), .2);
+  }],
+
+  ['solve2', '兩邊都有 x', (m, D) => {
+    const p = panel(0);
+    showAll(row(p, ['5x − 2', ' ≥ ', '2x + 7'], 380, 180, 64), m('eq', 1));
+    showAll(row(p, ['5x', { t: ' − 2x', fill: SG }, ' ≥ ', '7', { t: ' + 2', fill: SG }], 380, 290, 64), m('move', 1), .3);
+    show(pill(p, '移項要變號', 1150, 275, SG, { size: 30 }), m('move', .4), .4);
+    showAll(row(p, ['3x ≥ 9'], 380, 400, 64), m('merge', .3));
+    showAll(row(p, ['x ≥ ', { t: '3', fill: VX }], 380, 510, 64), m('ans', .5), .2);
+    show(pill(p, '除以正數 3，不變號', 1150, 495, VX, { size: 30 }), m('ans', 1.5), .4);
+    const X = numLine(p, 680, m('graph', 0), { v0: -4, v1: 6, u: 100, ox: 700 });
+    endDot(p, X(3), 680, true, m('graph', 1.2));
+    band(p, X(3), X(6) + 30, 680, m('graph', 2), 1);
+  }],
+
+  ['q2', '隨堂練習', () => {
+    const p = panel(0);
+    show(M(p, ['4x − 5 > 7'], { x: 480, y: 380, size: 76, o: 0 }), .3, .5);
+    show(M(p, ['6 − 2x ≤ 14'], { x: 1120, y: 380, size: 76, o: 0 }), .6, .5);
+  }, { ask: done => quiz(BAND, [{
+    id: 'c-solve', prompt: ['解下面兩個不等式。'],
+    build: blanks([
+      { parts: ['4x − 5 > 7      x > ', { box: '3' }], why: '4x > 7 + 5，4x > 12，除以正數 4 不變號：x > 3。', hint: '−5 移到右邊變 +5，再除以 4。',
+        fx: solWork([
+          { note: '移項：−5 到右邊變 +5', m: ['4x > 7 + 5'] },
+          ['4x > 12'],
+          { note: '除以正數 4，不變號', m: ['x > 3'], ok: true },
+        ], { col: 0, of: 2 }) },
+      { parts: ['6 − 2x ≤ 14      x ≥ ', { box: '-4' }], why: '−2x ≤ 14 − 6，−2x ≤ 8，除以 −2 要變號：x ≥ −4。', hint: '6 移到右邊變 −6，再除以 −2，記得變號。',
+        fx: solWork([
+          { note: '移項：6 到右邊變 −6', m: ['−2x ≤ 14 − 6'] },
+          ['−2x ≤ 8'],
+          { note: '除以 −2，不等號變方向', m: ['x ≥ −4'], ok: true },
+        ], { col: 1, of: 2 }) },
+    ]),
+  }], done) }],
+
+  ['paren', '有括號的不等式', (m, D) => {
+    const p = panel(0);
+    showAll(row(p, ['2(x − 3) > 5x + 6'], 380, 180, 64), m('eq', .5));
+    showAll(row(p, [{ t: '2x − 6', fill: SG }, ' > 5x + 6'], 380, 290, 64), m('open', .3), .3);
+    show(pill(p, '先去括號', 1150, 275, SG, { size: 30 }), m('open', .2), .4);
+    showAll(row(p, ['2x', { t: ' − 5x', fill: SG }, ' > 6', { t: ' + 6', fill: SG }], 380, 400, 64), m('move', .3), .3);
+    show(pill(p, '再移項', 1150, 385, SG, { size: 30 }), m('move', .2), .4);
+    showAll(row(p, ['−3x > 12'], 380, 510, 64), m('merge', .2));
+    showAll(row(p, ['x', { t: ' < ', fill: NO }, { t: '−4', fill: VX }], 380, 620, 64), m('ans', .8), .3);
+    show(pill(p, '除以 −3 → 變號', 1150, 605, NO, { size: 30 }), m('ans', .3), .4);
+  }],
+
+  ['frac', '有分數的不等式', (m, D) => {
+    const p = panel(0);
+    showAll(row(p, [[F('x + 1', 2)], ' ≤ ', [F('2x − 1', 3)]], 300, 190, 72), m('eq', .4), .3);
+    show(pill(p, '兩邊同乘以 6（正數，不變號）', 1080, 180, LC, { size: 30 }), m('lcm', .5), .5);
+    showAll(row(p, ['3x + 3 ≤ 4x − 2'], 300, 340, 64), m('open', .3));
+    showAll(row(p, ['3x − 4x ≤ −2 − 3'], 300, 450, 64), m('move', .2));
+    showAll(row(p, ['−x ≤ −5'], 860, 450, 64), m('move', 1.8));
+    showAll(row(p, ['x', { t: ' ≥ ', fill: NO }, { t: '5', fill: VX }], 300, 560, 64), m('ans', .8), .3);
+    show(pill(p, '乘以 −1 → 變號', 1080, 545, NO, { size: 30 }), m('ans', .3), .4);
+    const X = numLine(p, 700, m('graph', 0), { v0: -2, v1: 8, u: 100, ox: 500 });
+    endDot(p, X(5), 700, true, m('graph', 1.2));
+    band(p, X(5), X(8) + 30, 700, m('graph', 2), 1);
+  }],
+
+  ['q3', '隨堂練習', () => {
+    const p = panel(0);
+    show(M(p, ['3(x − 2) < x + 4'], { x: 460, y: 380, size: 70, o: 0 }), .3, .5);
+    show(M(p, [F('x', 2), ' − 1 ≥ ', F('x', 3)], { x: 1140, y: 380, size: 76, o: 0 }), .6, .5);
+  }, { ask: done => quiz(BAND, [{
+    id: 'c-paren', prompt: ['先去括號或去分母，再解。'],
+    build: blanks([
+      { parts: ['3(x − 2) < x + 4      x < ', { box: '5' }], why: '3x − 6 < x + 4，2x < 10，x < 5。', hint: '先乘開括號：3x − 6。',
+        fx: solWork([
+          { note: '去括號', m: ['3x − 6 < x + 4'] },
+          { note: '移項', m: ['3x − x < 4 + 6'] },
+          ['2x < 10'],
+          { m: ['x < 5'], ok: true },
+        ], { col: 0, of: 2 }) },
+      { parts: [F('x', 2), ' − 1 ≥ ', F('x', 3), '      x ≥ ', { box: '6' }], why: '兩邊同乘以 6：3x − 6 ≥ 2x，x ≥ 6。', hint: '兩邊同乘以 6，每一項都要乘，−1 也要乘。',
+        fx: solWork([
+          { note: '兩邊同乘以 6，不變號', m: ['3x − 6 ≥ 2x'] },
+          { note: '移項', m: ['3x − 2x ≥ 6'] },
+          { m: ['x ≥ 6'], ok: true },
+        ], { col: 1, of: 2 }) },
+    ]),
+  }], done) }],
+
+  ['word', '應用問題', (m, D) => {
+    const p = panel(0);
+    show(word(p, '小安已存 400 元，之後每週存 150 元，', 800, 170, { size: 38 }), m('q', .2), .4);
+    show(word(p, '至少要存幾週，存款才會達到 1500 元以上？', 800, 230, { size: 38 }), m('q', 4), .4);
+    show(word(p, '設存 x 週：', 300, 350, { size: 34, fill: SG, weight: 700, anchor: 'start' }), m('set', .2), .4);
+    const A = row(p, ['400 + 150x', ' ≥ 1500'], 520, 355, 60);
+    show(A[0], m('set', 1.2), .4); show(A[1], m('eq', .3), .4);
+    showAll(row(p, ['150x ≥ 1100'], 520, 465, 60), m('solve', .2));
+    showAll(row(p, ['x ≥ ', [F(22, 3)], ' = 7', [F(1, 3)]], 960, 465, 60), m('solve', 2), .2);
+    show(pill(p, '週數要是整數 → 至少 8 週', 800, 600, VX, { size: 32 }), m('int', .4), .5);
+    show(M(p, ['7 週：400 + 1050 = 1450  ✗'], { x: 300, y: 720, size: 40, anchor: 'start', fill: NO, o: 0 }), m('check', .8), .4);
+    show(M(p, ['8 週：400 + 1200 = 1600  ✓'], { x: 800, y: 720, size: 40, anchor: 'start', fill: OK, o: 0 }), m('check', 3), .4);
+  }],
+
+  ['q4', '隨堂練習', () => { panel(0); }, { ask: done => quiz(SCREEN, [{
+    id: 'c-word', prompt: ['帶 300 元，買一本 80 元的書後，剩下的錢買每支 25 元的筆。最多能買幾支筆？'],
+    build: blanks([
+      { parts: ['最多能買 ', { box: '8' }, ' 支筆'], why: '80 + 25x ≤ 300，25x ≤ 220，x ≤ 8.8；支數是整數，最多 8 支。', hint: '設買 x 支筆，總花費不超過 300 元：80 + 25x ≤ 300。',
+        fx: solWork([
+          { note: '設買 x 支筆', m: ['80 + 25x ≤ 300'] },
+          ['25x ≤ 220'],
+          { note: '兩邊同除以 25', m: ['x ≤ ', F(44, 5), ' = 8', F(4, 5)] },
+          { t: '支數要是整數，最多買 8 支', c: COL.task },
+        ]) },
+    ]),
+  }], done) }],
+
+  ['wrap', '重點整理', (m) => {
+    const p = panel(0);
+    const items = [
+      ['同加、同減，同乘、同除以正數：不等號不變', 'w1', ['a > b  →  a + c > b + c'], SG],
+      ['同乘、同除以負數：不等號變方向', 'w2', ['−3x > 12  →  x < −4'], NO],
+      ['去括號、去分母、移項、合併，再畫在數線上', 'w3', ['−x ≤ −5  →  x ≥ 5'], VX],
+      ['應用問題：檢查答案是否合理，人數、週數取整數', 'w4', ['x ≥ 7', F(1, 3), '  →  x = 8, 9, 10, …'], OK],
+    ];
+    items.forEach(([str, mark, ex, color], i) => {
+      const g = G(p, { x: -16, y: 170 + i * 165, o: 0 });
+      mk('circle', { cx: 160, cy: -12, r: 26, fill: color }, g);
+      T(g, String(i + 1), { x: 160, y: -1, size: 30, fill: '#fff', weight: 700, anchor: 'middle' });
+      T(g, str, { x: 210, size: 34, weight: 600 });
+      M(g, ex, { x: 210, y: 72, size: 46, fill: color, anchor: 'start' });
+      tw(g, { o: 1, x: 0 }, m(mark), .6);
+    });
+  }],
+
+  ['final1', '本節練習', () => { panel(0); }, { ask: done => quiz(SCREEN, [{
+    id: 'p-solve', prompt: ['解不等式，並數一數正整數解。'],
+    build: blanks([
+      { parts: ['−2x + 3 > 11      x < ', { box: '-4' }], why: '−2x > 8，除以 −2 要變號：x < −4。', hint: '3 移到右邊變 −3，再除以 −2，記得變號。',
+        fx: solWork([
+          { note: '移項', m: ['−2x > 11 − 3'] },
+          ['−2x > 8'],
+          { note: '除以 −2，變號', m: ['x < −4'], ok: true },
+        ], { col: 0, of: 2 }) },
+      { parts: ['5 − x ≥ 2(x − 2) 的正整數解有 ', { box: '3' }, ' 個'], why: '5 − x ≥ 2x − 4，−3x ≥ −9，x ≤ 3；正整數解 1、2、3，共 3 個。', hint: '先去括號，解出 x 的範圍，再數 1、2、3……',
+        fx: solWork([
+          { note: '去括號、移項', m: ['−x − 2x ≥ −4 − 5'] },
+          ['−3x ≥ −9'],
+          { note: '除以 −3，變號', m: ['x ≤ 3'] },
+          { m: ['1, 2, 3'], ok: true },
+        ], { col: 1, of: 2 }) },
+    ]),
+  }], done, '本節練習 · 第 1 組，共 3 組') }],
+
+  ['final2', '本節練習', () => { panel(0); }, { ask: done => quiz(SCREEN, [{
+    id: 'p-which', prompt: ['下面哪一個不等式的解是 x < 2？'],
+    build: choice([
+      [$m('−3x > −6')],
+      [$m('3x > 6')],
+      [$m('−3x < −6')],
+      [$m('x + 3 > 5')],
+    ], 0, '−3x > −6，除以 −3 要變號：x < 2。', [
+      null,
+      '3x > 6，除以正數 3：x > 2。',
+      '−3x < −6，除以 −3 變號：x > 2。',
+      'x + 3 > 5，x > 2。',
+    ]),
+  }], done, '本節練習 · 第 2 組，共 3 組') }],
+
+  ['final3', '本節練習', () => { panel(0); }, { ask: done => quiz(SCREEN, [{
+    id: 'p-taxi', prompt: ['計程車起跳 85 元，之後每多 1 公里加 20 元。車資不超過 400 元，最多能多走幾公里？（取整數）'],
+    build: blanks([
+      { parts: ['最多能多走 ', { box: '15' }, ' 公里'], why: '85 + 20x ≤ 400，20x ≤ 315，x ≤ 15.75；取整數，最多 15 公里。', hint: '設多走 x 公里：85 + 20x ≤ 400。',
+        fx: solWork([
+          { note: '設多走 x 公里', m: ['85 + 20x ≤ 400'] },
+          ['20x ≤ 315'],
+          { note: '兩邊同除以 20', m: ['x ≤ ', F(63, 4), ' = 15', F(3, 4)] },
+          { t: '取整數，最多多走 15 公里', c: COL.task },
+        ]) },
+    ]),
+  }], done, '本節練習 · 第 3 組，共 3 組') }],
+
+  ['finish', '完成', () => { panel(0); }, { ask: finishCard }],
+].map(([id, title, run, extra]) => ({ id, title, run, ...extra }));
+
+boot();
+</script>
+</body>
+</html>

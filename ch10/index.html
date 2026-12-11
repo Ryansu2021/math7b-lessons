@@ -1,0 +1,436 @@
+<!doctype html>
+<html lang="zh-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>5-1 統計圖表與資料分析 — 國中數學七下</title>
+<link rel="stylesheet" href="../lib/engine.css">
+<link rel="expect" href="#bar" blocking="render"><!-- hold the first frame until the player exists, so the page transition can run -->
+</head>
+<body>
+<script src="../lib/engine.js"></script>
+<script src="../solve.js?v=20261211a"></script>
+<script src="../meis.js?v=20261211a"></script>
+<link rel="stylesheet" href="../practice.css?v=20261211a">
+<script src="audio/zh-TW/timings.js"></script>
+<script>
+'use strict';
+// 5-1 統計圖表與資料分析. Beat table and decisions: books/math7b/chapters/ch10.md.
+window.MEIS_BEATS = {};
+const CHAPTER = { number: 10, title: '5-1 統計圖表與資料分析', minutes: 9, language: 'zh-TW', next: '../ch11/' };
+Object.assign(TRANSLATIONS.zh, { chapterNumber: '七年級下學期 · 第 5 章', chapterComplete: '5-1 完成' });
+
+const VX = '#6b46c1';    // x and the solutions drawn on the number line
+const SG = COL.task;     // inequality signs, questions, the thing to watch
+const OK = '#2f8a4a';    // holds
+const NO = '#d14b2b';    // does not hold
+
+/* ---------- chapter drawing helpers ---------- */
+const word = (p, str, x, y, { size = 34, fill = COL.chalk, anchor = 'middle', weight = 500, o = 0 } = {}) =>
+  T(p, str, { x, y, size, fill, anchor, weight, o });
+const showAll = (els, t0, step = .1) => els.forEach((e, i) => show(e, t0 + i * step, .4));
+const pill = (p, str, x, y, color, { size = 34, w } = {}) => {
+  const g = G(p, { o: 0 }), ww = w || str.length * size + 60;
+  mk('rect', { x: x - ww / 2, y: y - size * .95, width: ww, height: size * 1.6, rx: size * .8, fill: color }, g);
+  T(g, str, { x, y: y + size * .05, size, weight: 700, fill: '#fff', anchor: 'middle' });
+  return g;
+};
+// one line of maths, each token its own colour: items 'text' | { t, fill }; hidden until shown
+const row = (p, items, x, y, size = 64, anchor = 'start') => tokens(p, items, { x, y, size, anchor, o: 0 });
+const BL = '#1f6fc5', GR = '#2f8a4a', TL = '#137a73';
+const HUE = [VX, BL, GR, TL, SG];
+
+// axes with gridlines; origin (x0, y0), w × h, values 0..yMax every step. Returns Y(v).
+function axes(p, x0, y0, w, h, yMax, step, t0, { xl, yl } = {}) {
+  const g = G(p, { o: 0 }), Y = v => y0 - v / yMax * h;
+  for (let v = step; v <= yMax; v += step) mk('path', { d: `M${x0} ${Y(v)}H${x0 + w}`, stroke: '#e6dfcf', 'stroke-width': 2 }, g);
+  mk('path', { d: `M${x0} ${y0 - h - 30}V${y0}H${x0 + w + 10}`, stroke: COL.chalk, 'stroke-width': 3, fill: 'none' }, g);
+  for (let v = 0; v <= yMax; v += step) T(g, String(v), { x: x0 - 14, y: Y(v) + 9, size: 26, fill: COL.dim, anchor: 'end' });
+  if (yl) T(g, yl, { x: x0, y: y0 - h - 46, size: 26, fill: COL.dim, anchor: 'middle', weight: 700 });
+  if (xl) T(g, xl, { x: x0 + w + 20, y: y0 + 9, size: 26, fill: COL.dim, weight: 700 });
+  show(g, t0, .5);
+  return Y;
+}
+// a bar that grows up from the base (a thick stroke drawn in)
+function bar(p, x, y0, y1, w, color, t0, dur = .6) {
+  const b = path(p, `M${x} ${y0}V${y1}`, { stroke: color, 'stroke-width': w, 'stroke-linecap': 'butt' }, { d: 0 });
+  draw(b, t0, dur);
+  return b;
+}
+function pin(p, x, y, color, t0, r = 11) {
+  const g = G(p, { x, y, o: 0, s: .4 });
+  mk('circle', { cx: 0, cy: 0, r, fill: color, stroke: '#fff', 'stroke-width': 3 }, g);
+  pop(g, t0);
+  return g;
+}
+// a pie sector from angle a0 to a1 (degrees, clockwise from the top), drawn in as a thick arc
+function sector(p, cx, cy, r, a0, a1, color, t0, dur) {
+  const R = r / 2, pt = a => [cx + R * Math.sin(a * Math.PI / 180), cy - R * Math.cos(a * Math.PI / 180)];
+  const [x0, y0] = pt(a0), [x1, y1] = pt(a1);
+  const s = path(p, `M${x0} ${y0}A${R} ${R} 0 ${a1 - a0 > 180 ? 1 : 0} 1 ${x1} ${y1}`, { stroke: color, 'stroke-width': r, 'stroke-linecap': 'butt' }, { d: 0 });
+  draw(s, t0, dur ?? .25 + (a1 - a0) / 360 * 1.6);
+  return s;
+}
+const polar = (cx, cy, r, a) => [cx + r * Math.sin(a * Math.PI / 180), cy - r * Math.cos(a * Math.PI / 180)];
+// a table: cw column widths, rh row height; rows of strings. Lines (one group) and every cell hidden until shown.
+function table(p, x, y, cw, rh, rows, { size = 30 } = {}) {
+  const W = cw.reduce((a, b) => a + b, 0), lines = G(p, { o: 0 }), n = rows.length;
+  for (let i = 0; i <= n; i++) mk('path', { d: `M${x} ${y + i * rh}H${x + W}`, stroke: i === 0 || i === n ? COL.chalk : '#d8d2c0', 'stroke-width': i === 0 || i === n ? 3 : 2 }, lines);
+  mk('path', { d: `M${x} ${y + rh}H${x + W}`, stroke: COL.chalk, 'stroke-width': 2.5 }, lines);
+  let cx = x;
+  cw.slice(0, -1).forEach(w => { cx += w; mk('path', { d: `M${cx} ${y}V${y + n * rh}`, stroke: '#d8d2c0', 'stroke-width': 2 }, lines); });
+  const cells = rows.map((r, i) => r.map((s, j) => {
+    const xc = x + cw.slice(0, j).reduce((a, b) => a + b, 0) + cw[j] / 2;
+    return T(p, s, { x: xc, y: y + i * rh + rh / 2 + size * .36, size, anchor: 'middle', weight: i === 0 || j === 0 ? 700 : 500, fill: i === 0 ? COL.dim : COL.chalk, o: 0 });
+  }));
+  return { lines, cells, cx: j => x + cw.slice(0, j).reduce((a, b) => a + b, 0) + cw[j] / 2, cy: i => y + i * rh + rh / 2 };
+}
+
+// the quiz scores: 20 students, grouped by 10 from 50
+const SCORES = [72, 85, 61, 94, 78, 52, 80, 67, 74, 88, 70, 65, 97, 83, 58, 79, 69, 86, 75, 91];
+const GROUPS = [[50, 2], [60, 4], [70, 6], [80, 5], [90, 3]];
+const HX = v => 360 + (v - 50) * 16;       // histogram / polygon: score → x (50 → 360, 100 → 1160)
+function freqTable(p, x, y, t0, { size = 30, rh = 64 } = {}) {
+  const tb = table(p, x, y, [260, 200], rh, [['分數（分）', '次數（人）'], ...GROUPS.map(([a, n]) => [`${a}～${a + 10}`, String(n)]), ['合計', '20']], { size });
+  if (t0 !== undefined) { show(tb.lines, t0, .3); tb.cells.flat().forEach(c => show(c, t0, .3)); }
+  return tb;
+}
+function scoreAxes(p, t0) {
+  const Y = axes(p, 240, 720, 1020, 420, 8, 2, t0, { xl: '分數（分）', yl: '次數（人）' });
+  const g = G(p, { o: 0 });
+  for (let v = 50; v <= 100; v += 10) T(g, String(v), { x: HX(v), y: 762, size: 26, fill: COL.dim, anchor: 'middle' });
+  show(g, t0, .5);
+  return Y;
+}
+
+/* ---------- beats: [id, title, run(m, D), { ask }?] ---------- */
+const BEATS = [
+  ['intro', '5-1 統計圖表與資料分析', (m, D) => {
+    const g = G(scene, { o: 0, y: 24 });
+    word(g, '七年級下學期 · 第 5 章', 800, 200, { size: 30, fill: COL.dim, o: 1 });
+    word(g, '5-1 統計圖表與資料分析', 800, 300, { size: 84, weight: 600, o: 1 });
+    tw(g, { o: 1, y: 0 }, .2, 1.1, out);
+    const steps = [['蒐集資料', 'flow', 0, BL], ['整理資料', 'flow', 1.8, BL], ['統計圖表', 'chart', .2, VX], ['平均數 · 中位數 · 眾數', 'num', .5, GR]];
+    const ws = [240, 240, 240, 400], xs = [230, 550, 870, 1290], els = [g];
+    steps.forEach(([s, k, d, c], i) => {
+      const pl = pill(scene, s, xs[i], 560, c, { size: 30, w: ws[i] });
+      show(pl, m(k, d), .5); els.push(pl);
+      if (i) { const a = word(scene, '→', (xs[i - 1] + ws[i - 1] / 2 + xs[i] - ws[i] / 2) / 2, 568, { size: 40, fill: COL.dim }); show(a, m(k, d), .4); els.push(a); }
+    });
+    els.forEach(x => hide(x, D - .7, .6));
+  }],
+
+  ['bar', '長條圖', (m, D) => {
+    const p = panel(0);
+    show(word(p, '全班 30 人最喜歡的水果', 700, 130, { size: 38, weight: 700 }), m('q', .2), .4);
+    const Y = axes(p, 260, 720, 860, 440, 12, 2, m('q', .5), { yl: '人數（人）' });
+    [['芒果', 11], ['西瓜', 8], ['葡萄', 6], ['香蕉', 5]].forEach(([f, n], i) => {
+      const x = 390 + i * 200, t0 = m('bars', i * 1.2);
+      show(word(p, f, x, 764, { size: 30, weight: 700 }), t0, .3);
+      bar(p, x, 720, Y(n), 110, i === 0 ? SG : BL, t0 + .1);
+      show(word(p, String(n), x, Y(n) - 16, { size: 32, weight: 700, fill: i === 0 ? SG : BL }), t0 + .7, .3);
+    });
+    show(pill(p, '長條圖：長條不相連', 1350, 300, BL, { size: 30, w: 360 }), m('def', .3), .5);
+    show(word(p, '最多和最少相差', 1350, 440, { size: 30 }), m('read', 2), .4);
+    show(M(p, ['11 − 5 = 6'], { x: 1350, y: 520, size: 56, fill: SG, o: 0 }), m('read', 3), .4);
+  }],
+
+  ['line', '折線圖', (m, D) => {
+    const p = panel(0);
+    show(word(p, '某地 1～6 月的月平均氣溫', 700, 130, { size: 38, weight: 700 }), m('q', .2), .4);
+    const Y = axes(p, 260, 720, 860, 440, 30, 5, m('q', .5), { xl: '月', yl: '氣溫（°C）' });
+    const T6 = [16, 17, 20, 24, 27, 29], X = i => 340 + i * 150;
+    T6.forEach((v, i) => {
+      show(word(p, String(i + 1), X(i), 764, { size: 28, fill: COL.dim }), m('q', .8), .3);
+      pin(p, X(i), Y(v), BL, m('pts', i * .3));
+      show(word(p, String(v), X(i), Y(v) - 24, { size: 28, weight: 700, fill: BL }), m('pts', i * .3 + .2), .3);
+    });
+    draw(path(p, 'M' + T6.map((v, i) => `${X(i)} ${Y(v)}`).join('L'), { stroke: BL, 'stroke-width': 5 }, { d: 0 }), m('join', .1), 1.6);
+    show(pill(p, '折線圖：看變化趨勢', 1350, 300, BL, { size: 30, w: 360 }), m('read', .3), .5);
+    draw(path(p, `M${X(2)} ${Y(20)}L${X(3)} ${Y(24)}`, { stroke: SG, 'stroke-width': 9 }, { d: 0 }), m('most', .3), .5);
+    show(word(p, '3 月 → 4 月', 1350, 440, { size: 32, weight: 700 }), m('most', .5), .4);
+    show(M(p, ['24 − 20 = 4'], { x: 1350, y: 520, size: 52, fill: SG, o: 0 }), m('most', 1.5), .4);
+  }],
+
+  ['pie', '圓形圖', (m, D) => {
+    const p = panel(0);
+    const D4 = [['步行', 14, 35, 126, VX], ['家長接送', 12, 30, 108, BL], ['搭公車', 10, 25, 90, GR], ['騎腳踏車', 4, 10, 36, TL]];
+    const tb = table(p, 120, 150, [220, 140, 160], 74, [['上學方式', '人數', '百分率'], ...D4.map(([a, n, q]) => [a, String(n), q + '%']), ['合計', '40', '100%']]);
+    show(tb.lines, m('q', .3), .4);
+    tb.cells.forEach((r, i) => { show(r[0], m('q', .4 + i * .1), .3); show(r[1], m('q', .4 + i * .1), .3); });
+    [0, 3, 7.5, 10.5].forEach((d, i) => show(tb.cells[i + 1][2], m('pct', d + 1.5), .3));
+    show(tb.cells[5][2], m('pct', 13), .3);
+    show(tb.cells[0][2], m('pct', .2), .3);
+    const cx = 1080, cy = 430, r = 250;
+    let a = 0;
+    D4.forEach(([nm, , q, ang, c], i) => {
+      const t0 = m('draw', .2 + i * .9);
+      sector(p, cx, cy, r, a, a + ang, c, t0, .8);
+      const [lx, ly] = polar(cx, cy, r * .62, a + ang / 2);
+      show(word(p, i === 3 ? '腳踏車' : nm, lx, ly - 6, { size: i === 3 ? 22 : 28, weight: 700, fill: '#fff' }), t0 + .7, .3);
+      show(word(p, ang + '°', lx, ly + 30, { size: i === 3 ? 22 : 28, weight: 700, fill: '#fff' }), m('ang', i ? 9 : 2), .4);
+      a += ang;
+    });
+    show(M(p, ['360° × 35% = 126°'], { x: 120, y: 650, size: 46, anchor: 'start', fill: VX, o: 0 }), m('ang', 4), .4);
+    show(M(p, ['126° + 108° + 90° + 36° = 360°'], { x: 120, y: 740, size: 40, anchor: 'start', o: 0 }), m('sum', .2), .4);
+  }],
+
+  ['q1', '隨堂練習', () => { panel(0); }, { ask: done => quiz(BAND, [{
+    id: 'c-angle', prompt: ['圓形圖：圓心角 = 360° × 百分率。填入答案。'],
+    build: blanks([
+      { parts: ['占 15% 的扇形，圓心角是 ', { box: '54' }, '°'], why: '360° × 15% = 54°。', hint: '用 360° 乘以 15%，也就是乘以 0.15。',
+        fx: solWork([
+          { note: '圓心角 = 360° × 百分率', m: ['360° × 15% = 54°'], ok: true },
+        ], { col: 0, of: 2 }) },
+      { parts: ['圓心角 72° 的扇形，占全體的 ', { box: '20' }, '%'], why: '72° ÷ 360° = 0.2 = 20%。', hint: '用 72° 除以 360°。',
+        fx: solWork([
+          { note: '百分率 = 圓心角 ÷ 360°', m: ['72° ÷ 360° = 0.2 = 20%'], ok: true },
+        ], { col: 1, of: 2 }) },
+    ]),
+  }], done) }],
+
+  ['table', '列聯表', (m, D) => {
+    const p = panel(0);
+    show(pill(p, '品項：紅茶、奶茶', 560, 150, BL, { size: 30, w: 340 }), m('q', 4), .4);
+    show(pill(p, '溫度：冰、熱', 1040, 150, SG, { size: 30, w: 300 }), m('q', 6), .4);
+    const tb = table(p, 380, 250, [240, 200, 200, 200], 96, [['', '冰', '熱', '合計'], ['紅茶', '18', '7', '25'], ['奶茶', '12', '13', '25'], ['合計', '30', '20', '50']], { size: 38 });
+    show(tb.lines, m('grid', .2), .4);
+    [[0, 1], [0, 2], [1, 0], [2, 0]].forEach(([i, j], k) => show(tb.cells[i][j], m('grid', .5 + k * .3), .3));
+    [[1, 1], [1, 2], [2, 1], [2, 2]].forEach(([i, j], k) => show(tb.cells[i][j], m('cell', k ? 3.5 + k * .3 : .3), .3));
+    [[0, 3], [3, 0], [1, 3], [2, 3], [3, 1], [3, 2], [3, 3]].forEach(([i, j], k) => {
+      const c = tb.cells[i][j]; if (i && j) c.setAttribute('fill', SG); show(c, m('tot', .2 + k * .2), .3);
+    });
+    show(word(p, '列聯表', 800, 720, { size: 40, weight: 700, fill: SG }), m('tot', 2.4), .4);
+  }],
+
+  ['q2', '隨堂練習', () => {
+    const p = panel(0);
+    const tb = table(p, 400, 150, [220, 180, 180, 180], 80, [['', '冰', '熱', '合計'], ['紅茶', '18', '7', '25'], ['奶茶', '12', '13', '25'], ['合計', '30', '20', '50']], { size: 34 });
+    show(tb.lines, .2, .4); tb.cells.flat().forEach(c => show(c, .3, .4));
+  }, { ask: done => quiz(BAND, [{
+    id: 'c-table', prompt: ['看上面的列聯表，填入答案。'],
+    build: blanks([
+      { parts: ['熱飲共有 ', { box: '20' }, ' 杯'], why: '熱紅茶 7 杯加熱奶茶 13 杯，共 20 杯。', hint: '看「熱」這一行。',
+        fx: solWork([
+          { note: '熱紅茶 + 熱奶茶', m: ['7 + 13 = 20'], ok: true },
+        ], { col: 0, of: 2 }) },
+      { parts: ['冰奶茶占全部飲料的 ', { box: '24' }, '%'], why: '冰奶茶 12 杯，全部 50 杯：12 ÷ 50 = 0.24 = 24%。', hint: '冰奶茶的杯數除以全部 50 杯。',
+        fx: solWork([
+          { note: '冰奶茶 ÷ 全部', m: ['12 ÷ 50 = 0.24 = 24%'], ok: true },
+        ], { col: 1, of: 2 }) },
+    ]),
+  }], done) }],
+
+  ['raw', '次數分配表', (m, D) => {
+    const p = panel(0);
+    show(word(p, '20 位同學的小考成績（分）', 420, 150, { size: 34, weight: 700 }), m('q', .2), .4);
+    const pos = i => [190 + (i % 5) * 115, 250 + Math.floor(i / 5) * 90];
+    SCORES.forEach((v, i) => { const [x, y] = pos(i); show(word(p, String(v), x, y, { size: 44 }), m('q', .5 + i * .06), .3); });
+    const tb = freqTable(p, 960, 170, undefined, { size: 32, rh: 70 });
+    show(tb.lines, m('group', .3), .4); show(tb.cells[0][0], m('group', .4), .3); show(tb.cells[0][1], m('group', .4), .3);
+    GROUPS.forEach((g, i) => show(tb.cells[i + 1][0], m('group', .8 + i * .25), .3));
+    const [ex, ey] = pos(10);
+    const ring = G(p, { o: 0 }); mk('rect', { x: ex - 50, y: ey - 44, width: 100, height: 60, rx: 14, fill: 'none', stroke: SG, 'stroke-width': 4 }, ring);
+    show(ring, m('edge', .3), .3);
+    show(word(p, '70 算在 70～80 這一組', 420, 680, { size: 32, fill: SG, weight: 700 }), m('edge', .8), .4);
+    show(word(p, '每組含下限、不含上限', 420, 740, { size: 28, fill: COL.dim }), m('edge', 3), .4);
+    GROUPS.forEach(([a, n], i) => {
+      const t0 = m('count', i * .8);
+      SCORES.forEach((v, k) => { if (v >= a && v < a + 10) { const [x, y] = pos(k); show(word(p, String(v), x, y, { size: 44, fill: HUE[i], weight: 700 }), t0, .3); } });
+      tb.cells[i + 1][1].setAttribute('fill', HUE[i]); show(tb.cells[i + 1][1], t0 + .3, .3);
+    });
+    show(tb.cells[6][0], m('sum', .2), .3); show(tb.cells[6][1], m('sum', .5), .3);
+  }],
+
+  ['hist', '直方圖', (m, D) => {
+    const p = panel(0);
+    const Y = scoreAxes(p, m('axis', .3));
+    GROUPS.forEach(([a, n], i) => {
+      const t0 = m('bars', i * .6);
+      bar(p, HX(a + 5), 720, Y(n), 160, VX, t0, .5);
+      show(word(p, String(n), HX(a + 5), Y(n) - 16, { size: 32, weight: 700, fill: VX }), t0 + .5, .3);
+    });
+    const seams = G(p, { o: 0 });
+    GROUPS.slice(1).forEach(([a, n], i) => mk('path', { d: `M${HX(a)} 720V${Y(Math.min(n, GROUPS[i][1]))}`, stroke: '#fff', 'stroke-width': 3 }, seams));
+    show(seams, m('touch', .2), .3);
+    show(word(p, '長方形相連', 700, 150, { size: 34, fill: SG, weight: 700 }), m('touch', .5), .4);
+    show(pill(p, '直方圖：數值分組', 1420, 330, VX, { size: 28, w: 300 }), m('diff', .2), .4);
+    show(pill(p, '長條圖：各個類別', 1420, 430, BL, { size: 28, w: 300 }), m('diff', 4.5), .4);
+  }],
+
+  ['poly', '次數分配折線圖', (m, D) => {
+    const p = panel(0);
+    const Y = scoreAxes(p, .2);
+    GROUPS.forEach(([a, n]) => { const b = path(p, `M${HX(a + 5)} 720V${Y(n)}`, { stroke: '#e4dcf5', 'stroke-width': 158, 'stroke-linecap': 'butt' }, { o: 0 }); show(b, .4, .5); });
+    show(M(p, ['(50 + 60) ÷ 2 = 55'], { x: 700, y: 150, size: 48, fill: SG, o: 0 }), m('mid', 1), .4);
+    GROUPS.forEach(([a], i) => show(word(p, String(a + 5), HX(a + 5), 800, { size: 26, fill: SG, weight: 700 }), m('mid', 4 + i * .25), .3));
+    show(word(p, '組中點', 1230, 800, { size: 26, fill: SG, weight: 700 }), m('mid', 5.5), .3);
+    GROUPS.forEach(([a, n], i) => pin(p, HX(a + 5), Y(n), VX, m('pts', i * .35)));
+    draw(path(p, 'M' + GROUPS.map(([a, n]) => `${HX(a + 5)} ${Y(n)}`).join('L'), { stroke: VX, 'stroke-width': 5 }, { d: 0 }), m('join', .1), 1.4);
+    draw(path(p, `M${HX(55)} ${Y(2)}L${HX(45)} 720`, { stroke: VX, 'stroke-width': 5 }, { d: 0 }), m('ends', .2), .4);
+    draw(path(p, `M${HX(95)} ${Y(3)}L${HX(105)} 720`, { stroke: VX, 'stroke-width': 5 }, { d: 0 }), m('ends', .2), .4);
+  }],
+
+  ['q3', '隨堂練習', () => {
+    const p = panel(0);
+    const tb = freqTable(p, 570, 110, .2, { size: 28, rh: 56 });
+  }, { ask: done => quiz(BAND, [{
+    id: 'c-group', prompt: ['看上面的次數分配表，填入答案。'],
+    build: blanks([
+      { parts: ['70～80 這一組的組中點是 ', { box: '75' }, ' 分'], why: '組中點是上限和下限的平均：(70 + 80) ÷ 2 = 75。', hint: '把 70 和 80 平均。',
+        fx: solWork([
+          { note: '上限和下限的平均', m: ['(70 + 80) ÷ 2 = 75'], ok: true },
+        ], { col: 0, of: 2 }) },
+      { parts: ['80 分以上（含）的有 ', { box: '8' }, ' 人'], why: '80～90 有 5 人，90～100 有 3 人，共 8 人。', hint: '把 80～90 和 90～100 兩組的人數相加。',
+        fx: solWork([
+          { note: '80～90 和 90～100 兩組', m: ['5 + 3 = 8'], ok: true },
+        ], { col: 1, of: 2 }) },
+    ]),
+  }], done) }],
+
+  ['mean', '平均數', (m, D) => {
+    const p = panel(0);
+    show(word(p, '小安五次測驗的成績（分）', 800, 170, { size: 36, weight: 700 }), m('q', 3), .4);
+    [82, 76, 90, 85, 92].forEach((v, i) => show(word(p, String(v), 480 + i * 160, 290, { size: 56, fill: BL, weight: 600 }), m('q', 5 + i * .7), .3));
+    show(M(p, ['82 + 76 + 90 + 85 + 92 = 425'], { x: 800, y: 430, size: 56, o: 0 }), m('sum', .1), .4);
+    show(M(p, ['425 ÷ 5 = 85'], { x: 800, y: 550, size: 64, fill: SG, o: 0 }), m('div', .3), .4);
+    show(pill(p, '平均數 = 資料總和 ÷ 資料個數', 800, 690, GR, { size: 32 }), m('def', .2), .5);
+  }],
+
+  ['gmean', '分組資料的平均數', (m, D) => {
+    const p = panel(0);
+    const tb = table(p, 140, 150, [200, 160, 130, 250], 68, [['分數（分）', '組中點', '次數', '組中點 × 次數'],
+      ...GROUPS.map(([a, n]) => [`${a}～${a + 10}`, String(a + 5), String(n), `${a + 5} × ${n} = ${(a + 5) * n}`]), ['合計', '', '20', '1530']], { size: 28 });
+    show(tb.lines, m('q', .3), .4);
+    tb.cells.forEach((r, i) => { show(r[0], m('q', .5 + i * .1), .3); show(r[2], m('q', .5 + i * .1), .3); });
+    show(tb.cells[0][1], m('mid', .1), .3); show(tb.cells[0][3], m('mul', .1), .3);
+    GROUPS.forEach((g, i) => {
+      tb.cells[i + 1][1].setAttribute('fill', SG); show(tb.cells[i + 1][1], m('mid', .5 + i * .25), .3);
+      show(tb.cells[i + 1][3], m('mul', .4 + i * .6), .3);
+    });
+    tb.cells[6][3].setAttribute('fill', SG); show(tb.cells[6][3], m('mul', 3.8), .3);
+    show(M(p, ['1530 ÷ 20 = 76.5'], { x: 1260, y: 400, size: 56, fill: SG, o: 0 }), m('div', .3), .4);
+    show(pill(p, '估計的平均數', 1260, 520, GR, { size: 30, w: 280 }), m('note', .2), .4);
+    show(word(p, '真正的平均是 76.2 分', 1260, 610, { size: 28, fill: COL.dim }), m('note', 2), .4);
+  }],
+
+  ['median', '中位數', (m, D) => {
+    const p = panel(0);
+    show(word(p, '7 位同學每天滑手機的時間（分鐘）', 800, 140, { size: 34, weight: 700 }), m('q', .2), .4);
+    show(word(p, '30、80、50、120、70、60、400', 800, 220, { size: 44 }), m('q', 2), .4);
+    show(word(p, '平均', 560, 316, { size: 34, fill: COL.dim, anchor: 'end' }), m('mean', .2), .3);
+    show(M(p, ['810 ÷ 7 ≈ 116'], { x: 580, y: 326, size: 48, anchor: 'start', o: 0 }), m('mean', .2), .4);
+    const S = [30, 50, 60, 70, 80, 120, 400];
+    S.forEach((v, i) => {
+      const g = G(p, { x: 380 + i * 140, y: 470, o: 0 });
+      mk('rect', { x: -58, y: -46, width: 116, height: 76, rx: 12, fill: COL.board, stroke: i === 3 ? SG : '#d8d2c0', 'stroke-width': i === 3 ? 5 : 2 }, g);
+      T(g, String(v), { x: 0, y: 6, size: 40, anchor: 'middle', weight: i === 3 ? 700 : 500, fill: i === 3 ? SG : COL.chalk });
+      show(g, m('sort', .2 + i * .15), .3);
+      if (i < 5) show(word(p, '< 116', 380 + i * 140, 548, { size: 22, fill: COL.dim }), m('mean', 2.5), .3);
+    });
+    show(pill(p, '中位數 70', 800, 620, SG, { size: 30, w: 240 }), m('mid', .8), .4);
+    show(word(p, '偶數個：4、6、7、9、10、15', 330, 740, { size: 34, anchor: 'start' }), m('even', .3), .4);
+    show(M(p, ['(7 + 9) ÷ 2 = 8'], { x: 900, y: 748, size: 46, anchor: 'start', fill: SG, o: 0 }), m('even', 4), .4);
+  }],
+
+  ['mode', '眾數', (m, D) => {
+    const p = panel(0);
+    show(word(p, '賣出的 8 雙鞋的尺寸（號）', 700, 140, { size: 34, weight: 700 }), m('q', .2), .4);
+    const SH = [23, 24, 24, 25, 24, 22, 25, 24];
+    SH.forEach((v, i) => show(word(p, String(v), 340 + i * 105, 230, { size: 44, fill: v === 24 ? SG : COL.chalk, weight: v === 24 ? 700 : 500 }), m('q', 1.5 + i * .15), .3));
+    const X = v => 420 + (v - 22) * 180, h = {};
+    show(path(p, 'M320 680H1000', { stroke: COL.chalk, 'stroke-width': 3 }, { o: 0 }), m('cnt', 0), .3);
+    [22, 23, 24, 25].forEach(v => show(word(p, String(v), X(v), 728, { size: 32, fill: v === 24 ? SG : COL.dim, weight: 700 }), m('cnt', 0), .3));
+    SH.forEach((v, i) => { h[v] = (h[v] || 0) + 1; pin(p, X(v), 680 - h[v] * 62 + 16, v === 24 ? SG : BL, m('cnt', .1 + i * .3), 24); });
+    show(pill(p, '眾數：出現次數最多的數', 1300, 380, GR, { size: 28, w: 400 }), m('def', .2), .4);
+    show(word(p, '24 號出現 4 次', 1300, 470, { size: 32, fill: SG, weight: 700 }), m('def', 1), .4);
+    show(word(p, '進貨最需要知道的數', 1300, 560, { size: 28, fill: COL.dim }), m('use', .5), .4);
+  }],
+
+  ['q4', '隨堂練習', () => { panel(0); }, { ask: done => quiz(SCREEN, [{
+    id: 'c-avg', prompt: ['資料：6、9、4、9、7。填入答案。'],
+    build: blanks([
+      { parts: ['平均數 ', { box: '7' }], why: '(6 + 9 + 4 + 9 + 7) ÷ 5 = 35 ÷ 5 = 7。', hint: '總和除以 5。',
+        fx: solWork([
+          { note: '總和 ÷ 個數', m: ['35 ÷ 5 = 7'], ok: true },
+        ], { col: 0, of: 3 }) },
+      { parts: ['中位數 ', { box: '7' }], why: '排好是 4、6、7、9、9，最中間是 7。', hint: '先由小排到大。',
+        fx: solWork([
+          { note: '由小排到大，取最中間', m: ['4, 6, 7, 9, 9'] },
+          { m: ['7'], ok: true },
+        ], { col: 1, of: 3 }) },
+      { parts: ['眾數 ', { box: '9' }], why: '9 出現 2 次，最多。', hint: '哪一個數出現最多次？',
+        fx: solWork([
+          { note: '9 出現 2 次，最多', m: ['9'], ok: true },
+        ], { col: 2, of: 3 }) },
+    ]),
+  }], done) }],
+
+  ['wrap', '重點整理', (m) => {
+    const p = panel(0);
+    const items = [
+      ['長條圖比類別，折線圖看趨勢，圓形圖看占全體多少', 'w1', ['360° × 35% = 126°'], BL],
+      ['分組做次數分配表，畫直方圖、折線圖；組中點 = 上下限平均', 'w2', ['(70 + 80) ÷ 2 = 75'], VX],
+      ['平均數 = 總和 ÷ 個數；中位數在最中間；眾數出現最多次', 'w3', ['425 ÷ 5 = 85'], GR],
+    ];
+    items.forEach(([str, mark, ex, color], i) => {
+      const g = G(p, { x: -16, y: 190 + i * 210, o: 0 });
+      mk('circle', { cx: 160, cy: -12, r: 26, fill: color }, g);
+      T(g, String(i + 1), { x: 160, y: -1, size: 30, fill: '#fff', weight: 700, anchor: 'middle' });
+      T(g, str, { x: 210, size: 34, weight: 600 });
+      M(g, ex, { x: 210, y: 82, size: 50, fill: color, anchor: 'start' });
+      tw(g, { o: 1, x: 0 }, m(mark), .6);
+    });
+  }],
+
+  ['final1', '本節練習', () => { panel(0); }, { ask: done => quiz(SCREEN, [{
+    id: 'p-pie', prompt: ['全班 40 人，圓形圖中「喜歡籃球」占 30%。'],
+    build: blanks([
+      { parts: ['喜歡籃球的有 ', { box: '12' }, ' 人'], why: '40 × 30% = 12（人）。', hint: '全班人數乘以 30%。',
+        fx: solWork([
+          { note: '人數 = 全班 × 百分率', m: ['40 × 30% = 12'], ok: true },
+        ], { col: 0, of: 2 }) },
+      { parts: ['這個扇形的圓心角是 ', { box: '108' }, '°'], why: '360° × 30% = 108°。', hint: '360° 乘以 30%。',
+        fx: solWork([
+          { note: '圓心角 = 360° × 百分率', m: ['360° × 30% = 108°'], ok: true },
+        ], { col: 1, of: 2 }) },
+    ]),
+  }], done, '本節練習 · 第 1 組，共 3 組') }],
+
+  ['final2', '本節練習', () => { panel(0); }, { ask: done => quiz(SCREEN, [{
+    id: 'p-median', prompt: ['資料：12、15、9、20、15、11、18、14。'],
+    build: blanks([
+      { parts: ['中位數是 ', { box: '14.5' }], why: '排好是 9、11、12、14、15、15、18、20，共 8 個，取第 4、5 個的平均：(14 + 15) ÷ 2 = 14.5。', hint: '8 個數，取排好後中間兩個數的平均。',
+        fx: solWork([
+          { note: '由小排到大', m: ['9, 11, 12, 14, 15, 15, 18, 20'] },
+          { note: '共 8 個，取第 4、5 個的平均', m: ['(14 + 15) ÷ 2 = 14.5'], ok: true },
+        ], { col: 0, of: 2 }) },
+      { parts: ['眾數是 ', { box: '15' }], why: '15 出現 2 次，其他都只出現 1 次。', hint: '哪一個數出現最多次？',
+        fx: solWork([
+          { note: '15 出現 2 次，最多', m: ['15'], ok: true },
+        ], { col: 1, of: 2 }) },
+    ]),
+  }], done, '本節練習 · 第 2 組，共 3 組') }],
+
+  ['final3', '本節練習', () => { panel(0); }, { ask: done => quiz(SCREEN, [{
+    id: 'p-chart', prompt: ['想看出一年中每個月的平均氣溫怎麼變化，最適合用哪一種統計圖表？'],
+    build: choice([
+      ['長條圖'],
+      ['折線圖'],
+      ['圓形圖'],
+      ['列聯表'],
+    ], 1, '折線圖把每個月的點連起來，最容易看出上升、下降的趨勢。', [
+      '長條圖適合比較各類別的多少；要看變化的趨勢，折線圖更清楚。',
+      null,
+      '圓形圖是看各部分占全體多少，每個月的氣溫不是全體的一部分。',
+      '列聯表是兩種分類方式的表格，看不出趨勢。',
+    ]),
+  }], done, '本節練習 · 第 3 組，共 3 組') }],
+
+  ['finish', '完成', () => { panel(0); }, { ask: finishCard }],
+].map(([id, title, run, extra]) => ({ id, title, run, ...extra }));
+
+boot();
+</script>
+</body>
+</html>

@@ -25,5 +25,11 @@
       P('M308 120H450', '', 'stroke-width="7"') +
       '<circle class="t" style="--k:' + (k++) + '" cx="300" cy="120" r="8" fill="none" stroke="currentColor" stroke-width="4"/>' +
       '<circle class="t" style="--k:' + (k++) + '" cx="450" cy="120" r="8" fill="currentColor"/>'),
+    // 第 5 章 統計: four bars grow, a line joins their tops
+    reset([[300, 60], [370, 100], [440, 75], [510, 40]].map(([x, h]) => P(`M${x} 160V${160 - h}`, '', 'stroke-width="26" stroke-linecap="butt"')).join('') +
+      P('M260 160H560', 'a') + P('M300 92L370 52L440 77L510 112', 'a') + Tx(420, 40, '平均數 = 總和 ÷ 個數', 22, 'breathe', 'middle')),
+    // 第 6 章 線對稱: a house shape and its dashed axis of symmetry
+    reset('<path class="t a" style="--k:' + (k++) + '" d="M420 20V170" stroke-dasharray="6 8"/>' +
+      P('M420 40L350 90V160H490V90Z') + Tx(540, 70, '對稱軸', 22, 'breathe', 'start')),
   ];
 })();
