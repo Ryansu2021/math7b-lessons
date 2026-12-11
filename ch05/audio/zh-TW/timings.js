@@ -82,12 +82,14 @@ window.TIMINGS = {
   ]
  },
  "line": {
-  "dur": 36.888,
+  "dur": 38.448,
   "marks": {
    "line": 0.103,
    "more": 4.561,
    "rule": 14.255,
-   "off": 23.231
+   "off": 23.231,
+   "ex": 29.308,
+   "sum": 33.537
   },
   "cues": [
    [
@@ -108,7 +110,7 @@ window.TIMINGS = {
    ],
    [
     29.308,
-    "\u50cf x \u662f 2\u3001y \u662f 3 \u7684\u9ede\uff0c\u4e8c\u52a0\u4e09\u7b49\u65bc\u4e94\uff0c\u4e0d\u7b49\u65bc\u4e09\uff0c\u6240\u4ee5\u5b83\u4e0d\u662f\u89e3\u3002"
+    "\u50cf x \u662f 3\u3001y \u662f 2 \u7684\u9ede\uff0c\u5b83\u4e0d\u5728\u76f4\u7dda\u4e0a\uff1b\u4e09\u52a0\u4e8c\u7b49\u65bc\u4e94\uff0c\u4e0d\u7b49\u65bc\u4e09\uff0c\u6240\u4ee5\u5b83\u4e0d\u662f\u89e3\u3002"
    ]
   ]
  },
