@@ -12,7 +12,7 @@
 <script src="../solve.js?v=20261211c"></script>
 <script src="../meis.js?v=20261211a"></script>
 <link rel="stylesheet" href="../practice.css?v=20261211a">
-<script src="audio/zh-TW/timings.js?v=20261211e"></script>
+<script src="audio/zh-TW/timings.js?v=20261211f"></script>
 <script>
 'use strict';
 // 2-2 二元一次方程式的圖形. Beat table and decisions: books/math7b/chapters/ch05.md.
@@ -187,6 +187,46 @@ const BEATS = [
       { note: '成立，所以在圖形上', m: ['(−2, 5)'], ok: true },
     ])),
   }], done) }],
+
+  ['remove', '最少要留幾個點', (m, D) => {
+    const p = panel(0);
+    const pl = plane(p, 0);
+    showAll(eqn(p, ['x', ' + ', 'y', ' = ', '3'], 1180, 150, 56, 'middle'), .1, 0);
+    // lines first, so the dots sit on top of them
+    const ln = lineEq(pl, p, 1, 1, 3, .3, { color: VX, dur: .6 });
+    lineEq(pl, p, 1, 1, 3, m('two', 1), { color: VX, dur: .7 });
+    const pts = {};
+    [-1, 0, 1, 2, 3, 4].forEach(x => { pts[x] = pt(pl, p, x, 3 - x, .1, { color: VX }); });
+    show(word(p, '最多可以拿掉幾個點，', 1180, 250, { size: 34, weight: 700, fill: SG }), m('ask', .6), .4);
+    show(word(p, '還能畫出同一條直線？', 1180, 300, { size: 34, weight: 700, fill: SG }), m('ask', 1.4), .4);
+    // take points away one by one: 5, 4, 3, 2 left, and the line is still the same one
+    const steps = [['r1', -1, 5], ['r2', 4, 4], ['r3', 2, 3], ['r4', 1, 2]];
+    let prev = null;
+    steps.forEach(([mk_, x, left], k) => {
+      const t = m(mk_, .2);
+      tw(pts[x], { o: 0, s: .3 }, t, .5);
+      const w = word(p, `剩 ${left} 個點：還是這一條直線`, 1180, 400, { size: 32, weight: 600 });
+      show(w, t + .3, .3);
+      if (prev) hide(prev, t, .2);
+      prev = w;
+    });
+    // one point left: many lines pass through it
+    const t1 = m('one', .2);
+    hide(prev, t1, .2);
+    tw(pts[3], { o: 0, s: .3 }, t1, .5);
+    hide(ln, t1 + .3, .5);
+    const w1 = word(p, '只剩 1 個點：通過它的直線有好多條', 1180, 400, { size: 32, weight: 600, fill: COL.bad });
+    show(w1, t1 + .4, .4);
+    const many = [[-3, 1], [-.4, 1], [.5, 1], [2, 1], [1, 0]].map(([a, b], i) =>
+      lineEq(pl, p, a, b, b * 3, t1 + 1.2 + i * .45, { color: COL.dim, width: 3, dur: .5, dash: '10 8' }));
+    // two points: the line is fixed again
+    const t2 = m('two', .2);
+    many.forEach(l => hide(l, t2, .4));
+    hide(w1, t2, .3);
+    tw(pts[3], { o: 1, s: 1 }, t2 + .3, .45);
+    show(word(p, '最多拿掉 4 個點，最少留下 2 個點', 1180, 400, { size: 32, weight: 700 }), t2 + .8, .4);
+    show(pill(p, '兩點決定一直線', 1180, 500, SG, { size: 34 }), m('rule', .3), .5);
+  }],
 
   ['twopts', '兩點畫出直線', (m, D) => {
     const p = panel(0);
