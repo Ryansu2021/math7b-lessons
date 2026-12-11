@@ -1,0 +1,332 @@
+<!doctype html>
+<html lang="zh-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>4-1 認識一元一次不等式 — 國中數學七下</title>
+<link rel="stylesheet" href="../lib/engine.css">
+<link rel="expect" href="#bar" blocking="render"><!-- hold the first frame until the player exists, so the page transition can run -->
+</head>
+<body>
+<script src="../lib/engine.js"></script>
+<script src="../solve.js?v=20261211a"></script>
+<script src="../meis.js?v=20261211a"></script>
+<link rel="stylesheet" href="../practice.css?v=20261211a">
+<script src="audio/zh-TW/timings.js"></script>
+<script>
+'use strict';
+// 4-1 認識一元一次不等式. Beat table and decisions: books/math7b/chapters/ch08.md.
+window.MEIS_BEATS = {};
+const CHAPTER = { number: 8, title: '4-1 認識一元一次不等式', minutes: 7, language: 'zh-TW' };
+Object.assign(TRANSLATIONS.zh, { chapterNumber: '七年級下學期 · 第 4 章', chapterComplete: '4-1 完成' });
+
+const VX = '#6b46c1';    // x and the solutions drawn on the number line
+const SG = COL.task;     // inequality signs, questions, the thing to watch
+const OK = '#2f8a4a';    // holds
+const NO = '#d14b2b';    // does not hold
+
+/* ---------- chapter drawing helpers ---------- */
+const word = (p, str, x, y, { size = 34, fill = COL.chalk, anchor = 'middle', weight = 500, o = 0 } = {}) =>
+  T(p, str, { x, y, size, fill, anchor, weight, o });
+const showAll = (els, t0, step = .1) => els.forEach((e, i) => show(e, t0 + i * step, .4));
+const pill = (p, str, x, y, color, { size = 34, w } = {}) => {
+  const g = G(p, { o: 0 }), ww = w || str.length * size + 60;
+  mk('rect', { x: x - ww / 2, y: y - size * .95, width: ww, height: size * 1.6, rx: size * .8, fill: color }, g);
+  T(g, str, { x, y: y + size * .05, size, weight: 700, fill: '#fff', anchor: 'middle' });
+  return g;
+};
+// one line of maths, each token its own colour: items 'text' | { t, fill }; hidden until shown
+const row = (p, items, x, y, size = 64, anchor = 'start') => tokens(p, items, { x, y, size, anchor, o: 0 });
+const ineq = (p, l, s, r, x, y, size = 80) => row(p, [{ t: l, fill: VX }, { t: ` ${s} `, fill: SG }, r], x, y, size, 'middle');
+
+// a number line from v0 to v1, one unit = u px, 0 at x = ox; drawn in at t0. Returns X(v).
+function numLine(p, y, t0, { v0 = -5, v1 = 5, u = 100, ox = 800 } = {}) {
+  const X = v => ox + v * u, g = G(p, { o: 0 });
+  mk('path', { d: `M${X(v0) - 40} ${y}H${X(v1) + 40}`, stroke: COL.chalk, 'stroke-width': 3 }, g);
+  mk('path', { d: `M${X(v1) + 26} ${y - 10}L${X(v1) + 42} ${y}L${X(v1) + 26} ${y + 10}`, stroke: COL.chalk, 'stroke-width': 3, fill: 'none' }, g);
+  for (let v = v0; v <= v1; v++) {
+    mk('path', { d: `M${X(v)} ${y - 9}V${y + 9}`, stroke: COL.chalk, 'stroke-width': 2.5 }, g);
+    M(g, [v < 0 ? '−' + (-v) : String(v)], { x: X(v), y: y + 46, size: 30, fill: COL.dim });
+  }
+  show(g, t0, .5);
+  return X;
+}
+// the solutions: a thick violet stroke from a to b (b may run off the line: then it ends in an arrow)
+function band(p, a, b, y, t0, arrow = 0) {
+  const g = G(p);
+  const ln = path(g, `M${a} ${y}H${b}`, { stroke: VX, 'stroke-width': 9, 'stroke-linecap': 'round' }, { d: 0 });
+  draw(ln, t0, .7);
+  if (arrow) show(path(g, `M${b - 18 * arrow} ${y - 14}L${b + 4 * arrow} ${y}L${b - 18 * arrow} ${y + 14}`, { stroke: VX, 'stroke-width': 7, fill: 'none', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, { o: 0 }), t0 + .6, .2);
+  return g;
+}
+// an end point: solid = included (≥, ≤), hollow = not included (>, <)
+function endDot(p, x, y, solid, t0) {
+  const g = G(p, { x, y, o: 0, s: .4 });
+  mk('circle', { cx: 0, cy: 0, r: 14, fill: solid ? VX : COL.board, stroke: VX, 'stroke-width': 5 }, g);
+  pop(g, t0);
+  return g;
+}
+// a speed sign: max = red ring, min = blue disc with a bar under the number
+function sign(p, x, y, n, min) {
+  const g = G(p, { x, y, o: 0, s: .5 });
+  if (min) {
+    mk('circle', { cx: 0, cy: 0, r: 82, fill: '#1f6fc5' }, g);
+    T(g, n, { x: 0, y: 14, size: 64, weight: 700, fill: '#fff', anchor: 'middle' });
+    mk('path', { d: 'M-40 34H40', stroke: '#fff', 'stroke-width': 6 }, g);
+  } else {
+    mk('circle', { cx: 0, cy: 0, r: 82, fill: '#fff', stroke: '#d0312d', 'stroke-width': 16 }, g);
+    T(g, n, { x: 0, y: 20, size: 60, weight: 700, fill: COL.chalk, anchor: 'middle' });
+  }
+  return g;
+}
+
+/* ---------- beats: [id, title, run(m, D), { ask }?] ---------- */
+const BEATS = [
+  ['intro', '4-1 認識一元一次不等式', (m, D) => {
+    const g = G(scene, { o: 0, y: 24 });
+    word(g, '七年級下學期 · 第 4 章', 800, 200, { size: 30, fill: COL.dim, o: 1 });
+    word(g, '4-1 認識一元一次不等式', 800, 300, { size: 84, weight: 600, o: 1 });
+    tw(g, { o: 1, y: 0 }, .2, 1.1, out);
+    const els = [g];
+    const s1 = sign(scene, 560, 540, '110', false), s2 = sign(scene, 1040, 540, '60', true);
+    pop(s1, m('sign', .3)); pop(s2, m('min', .3)); els.push(s1, s2);
+    const l1 = word(scene, '最高速限', 560, 430, { size: 30, fill: COL.dim, weight: 700 }), l2 = word(scene, '最低速限', 1040, 430, { size: 30, fill: COL.dim, weight: 700 });
+    show(l1, m('sign', 1), .4); show(l2, m('min', 1), .4); els.push(l1, l2);
+    const e1 = ineq(scene, 'x', '≤', '110', 560, 730, 76), e2 = ineq(scene, 'x', '≥', '60', 1040, 730, 76);
+    showAll(e1, m('max', 2), .3); showAll(e2, m('min', 4.5), .3); els.push(...e1, ...e2);
+    els.forEach(x => hide(x, D - .7, .6));
+  }],
+
+  ['symbols', '不等號', (m, D) => {
+    const p = panel(0);
+    [['>', '大於', 450, 330, 'gt'], ['<', '小於', 1150, 330, 'lt'], ['≥', '大於或等於', 450, 620, 'ge'], ['≤', '小於或等於', 1150, 620, 'le']]
+      .forEach(([s, w, x, y, k]) => {
+        show(M(p, [s], { x, y, size: 140, fill: SG, o: 0 }), m(k, .1), .4);
+        show(word(p, w, x, y + 80, { size: 40, weight: 700 }), m(k, .4), .4);
+      });
+    show(word(p, '大於號下面加一橫', 450, 760, { size: 28, fill: COL.dim }), m('ge', 2), .4);
+    show(word(p, '小於號下面加一橫', 1150, 760, { size: 28, fill: COL.dim }), m('le', 1.5), .4);
+  }],
+
+  ['words', '用語與不等號', (m, D) => {
+    const p = panel(0);
+    const R = [['超過、高於、大於', '>', 'a'], ['未滿、不到、低於、小於', '<', 'b'], ['至少、不低於、以上（含）', '≥', 'c'], ['至多、不超過、以下（含）', '≤', 'd']];
+    R.forEach(([w, s, k], i) => {
+      const y = 230 + i * 140;
+      show(word(p, w, 300, y, { size: 44, anchor: 'start', weight: 600 }), m(k, .1), .4);
+      show(word(p, '→', 1080, y - 4, { size: 48, fill: COL.dim }), m(k, .4), .3);
+      show(M(p, [s], { x: 1220, y: y + 12, size: 84, fill: SG, o: 0 }), m(k, .7), .4);
+      if (i) show(path(p, `M280 ${y - 75}H1320`, { stroke: '#e3dccb', 'stroke-width': 2 }, { o: 0 }), m(k, 0), .3);
+    });
+    show(word(p, '要包含那個數', 760, 735, { size: 28, fill: SG, weight: 700 }), m('c', 3.5), .4);
+  }],
+
+  ['q1', '隨堂練習', () => { panel(0); }, { ask: done => quiz(SCREEN, [{
+    id: 'c-sign', prompt: ['「5x + 3 至多 23」要寫成哪一個不等式？'],
+    build: choice([
+      [$m('5x + 3 > 23')],
+      [$m('5x + 3 < 23')],
+      [$m('5x + 3 ≥ 23')],
+      [$m('5x + 3 ≤ 23')],
+    ], 3, '至多 23 就是不超過 23，可以等於 23：5x + 3 ≤ 23。', [
+      '至多是「最多到 23」，不是超過 23。',
+      '至多可以等於 23，要用 ≤，不是 <。',
+      '≥ 是至少；至多要用 ≤。',
+      null,
+    ]),
+  }], done) }],
+
+  ['define', '一元一次不等式', (m, D) => {
+    const p = panel(0);
+    showAll(ineq(p, 'x', '<', '6', 500, 230), m('ex', .5), .3);
+    showAll(ineq(p, 'x + 2', '≥', '6', 1100, 230), m('ex', 2.5), .3);
+    show(pill(p, '不等式：含有不等號的式子', 800, 350, SG, { size: 32 }), m('ex', 5.2), .5);
+    show(pill(p, '一元一次不等式：只含一種未知數，而且是一次', 800, 480, VX, { size: 32 }), m('def', .5), .5);
+    show(M(p, ['x + y > 3'], { x: 640, y: 650, size: 72, o: 0 }), m('non', .3), .4);
+    show(word(p, '✗  兩種未知數', 860, 640, { size: 36, fill: NO, weight: 700, anchor: 'start' }), m('non', 1.5), .4);
+  }],
+
+  ['write', '由情境列出不等式', (m, D) => {
+    const p = panel(0);
+    show(word(p, '帶 150 元，買 3 本 x 元的筆記本，錢不夠', 800, 210, { size: 40 }), m('a', .2), .4);
+    showAll(ineq(p, '3x', '>', '150', 800, 330), m('a', 4.2), .3);
+    show(word(p, '錢不夠：3 本的價錢比 150 元多', 800, 410, { size: 28, fill: COL.dim }), m('a', 5.2), .4);
+    show(word(p, '姐姐有 x 元，加上弟弟的 180 元，足夠買 500 元的禮物', 800, 530, { size: 40 }), m('b', .2), .4);
+    showAll(ineq(p, 'x + 180', '≥', '500', 800, 650), m('b', 5.4), .3);
+    show(word(p, '足夠：可以剛好等於 500 元', 800, 730, { size: 28, fill: COL.dim }), m('b', 6.4), .4);
+  }],
+
+  ['range', '兩個不等號', (m, D) => {
+    const p = panel(0);
+    show(word(p, '遊樂設施：身高 120 公分以上、未滿 190 公分', 800, 200, { size: 42 }), m('eq', .2), .4);
+    showAll(ineq(p, 'x', '≥', '120', 500, 340, 72), m('low', .4), .3);
+    show(word(p, '以上（含）', 500, 410, { size: 28, fill: SG, weight: 700 }), m('low', 1), .4);
+    showAll(ineq(p, 'x', '<', '190', 1100, 340, 72), m('high', .4), .3);
+    show(word(p, '未滿', 1100, 410, { size: 28, fill: SG, weight: 700 }), m('high', 1), .4);
+    const B = row(p, ['120', { t: ' ≤ ', fill: SG }, { t: 'x', fill: VX }, { t: ' < ', fill: SG }, '190'], 800, 560, 96, 'middle');
+    showAll(B, m('both', .4), .25);
+    show(pill(p, '兩個條件同時成立', 800, 700, SG, { size: 32 }), m('both', 3.5), .5);
+  }],
+
+  ['q2', '隨堂練習', () => { panel(0); }, { ask: done => quiz(SCREEN, [{
+    id: 'c-write', prompt: ['一本書 x 元，買 6 本，總價不超過 900 元。哪一個不等式符合題意？'],
+    build: choice([
+      [$m('6x < 900')],
+      [$m('6x ≤ 900')],
+      [$m('6x ≥ 900')],
+      [$m('x + 6 ≤ 900')],
+    ], 1, '6 本是 6x 元；不超過 900 元，可以剛好 900 元：6x ≤ 900。', [
+      '不超過可以等於 900，要用 ≤。',
+      null,
+      '≥ 是至少 900，方向反了。',
+      '買 6 本是 6 × x，不是 x + 6。',
+    ]),
+  }], done) }],
+
+  ['solution', '不等式的解', (m, D) => {
+    const p = panel(0);
+    show(M(p, ['3x − 5 ≤ 7'], { x: 800, y: 200, size: 76, o: 0 }), m('eq', .3), .5);
+    const R = [['−1', '3 × (−1) − 5 = −8', true, 'a'], ['4', '3 × 4 − 5 = 7', true, 'b'], ['6', '3 × 6 − 5 = 13', false, 'c']];
+    R.forEach(([v, ex, ok, k], i) => {
+      const y = 340 + i * 115, t0 = m(k, .2);
+      show(M(p, [`x = ${v}`], { x: 520, y, size: 56, anchor: 'end', fill: SG, o: 0 }), t0, .3);
+      show(M(p, [ex], { x: 600, y, size: 56, anchor: 'start', o: 0 }), t0 + .5, .4);
+      show(word(p, ok ? '≤ 7  ✓' : '> 7  ✗', 1150, y - 6, { size: 40, fill: ok ? OK : NO, weight: 700, anchor: 'start' }), t0 + 2, .3);
+    });
+    show(pill(p, '不等式的解通常不只一個', 800, 720, VX, { size: 32 }), m('many', .5), .5);
+  }],
+
+  ['q3', '隨堂練習', () => { panel(0); }, { ask: done => quiz(SCREEN, [{
+    id: 'c-root', prompt: ['下面哪一個數是 2x + 1 > 9 的解？'],
+    build: choice([
+      [$m('3')],
+      [$m('4')],
+      [$m('4.5')],
+      [$m('−5')],
+    ], 2, '代入 x = 4.5：2 × 4.5 + 1 = 10，10 > 9 成立。', [
+      '2 × 3 + 1 = 7，7 > 9 不成立。',
+      '2 × 4 + 1 = 9，9 和 9 相等，「大於」不成立。',
+      null,
+      '2 × (−5) + 1 = −9，−9 > 9 不成立。',
+    ], solWork([
+      { note: '代入 x = 4.5', m: ['2 × 4.5 + 1 = 10'] },
+      { m: ['10 > 9'], ok: true },
+      { note: '代入 x = 4', m: ['2 × 4 + 1 = 9'] },
+      { t: '9 等於 9，不大於 9，所以 4 不是解', c: COL.task },
+    ])),
+  }], done) }],
+
+  ['graph1', '在數線上圖示解', (m, D) => {
+    const p = panel(0);
+    const X = numLine(p, 330, .3), Y = numLine(p, 640, .6);
+    show(M(p, ['x > 2'], { x: 100, y: 250, size: 56, fill: VX, anchor: 'start', o: 0 }), m('gt', .3), .4);
+    endDot(p, X(2), 330, false, m('gt', 3));
+    show(word(p, '空心：不含 2', X(2), 280, { size: 26, fill: SG, weight: 700 }), m('gt', 3.4), .4);
+    band(p, X(2) + 16, X(5) + 30, 330, m('gt', 5.4), 1);
+    show(word(p, '2.5、3、10、100……都是解', 1100, 440, { size: 28, fill: VX, weight: 700 }), m('gtr', .4), .4);
+    show(M(p, ['x ≤ −1'], { x: 100, y: 560, size: 56, fill: VX, anchor: 'start', o: 0 }), m('le', .3), .4);
+    endDot(p, Y(-1), 640, true, m('le', 3));
+    show(word(p, '實心：含 −1', Y(-1), 590, { size: 26, fill: SG, weight: 700 }), m('le', 3.4), .4);
+    band(p, Y(-1), Y(-5) - 30, 640, m('le', 5.4), -1);
+  }],
+
+  ['rule', '空心與實心', (m, D) => {
+    const p = panel(0);
+    endDot(p, 420, 270, false, m('hollow', .3));
+    show(word(p, '空心圓：不包含這個數', 480, 282, { size: 40, weight: 700, anchor: 'start' }), m('hollow', .6), .4);
+    show(M(p, ['用在  >、<'], { x: 480, y: 360, size: 48, fill: SG, anchor: 'start', o: 0 }), m('hollow', 2.5), .4);
+    endDot(p, 420, 470, true, m('solid', .3));
+    show(word(p, '實心圓：包含這個數', 480, 482, { size: 40, weight: 700, anchor: 'start' }), m('solid', .6), .4);
+    show(M(p, ['用在  ≥、≤'], { x: 480, y: 560, size: 48, fill: SG, anchor: 'start', o: 0 }), m('solid', 2.5), .4);
+    show(pill(p, '大於 → 往右畫', 560, 700, VX, { size: 32, w: 400 }), m('dir', .3), .4);
+    show(pill(p, '小於 → 往左畫', 1040, 700, VX, { size: 32, w: 400 }), m('dir', 1.6), .4);
+  }],
+
+  ['graph2', '兩個不等號的圖示', (m, D) => {
+    const p = panel(0);
+    const B = row(p, ['−2', { t: ' < ', fill: SG }, { t: 'x', fill: VX }, { t: ' ≤ ', fill: SG }, '3'], 800, 230, 88, 'middle');
+    showAll(B, m('eq', .5), .3);
+    const X = numLine(p, 500, m('eq', 3));
+    endDot(p, X(-2), 500, false, m('left', .3));
+    show(word(p, '不含 −2', X(-2), 445, { size: 28, fill: SG, weight: 700 }), m('left', .8), .4);
+    endDot(p, X(3), 500, true, m('right', .3));
+    show(word(p, '含 3', X(3), 445, { size: 28, fill: SG, weight: 700 }), m('right', .8), .4);
+    band(p, X(-2) + 16, X(3), 500, m('seg', .3));
+    show(pill(p, '解是兩點之間的一段', 800, 700, VX, { size: 32 }), m('seg', 1.2), .5);
+  }],
+
+  ['q4', '隨堂練習', () => {
+    const p = panel(0);
+    show(M(p, ['−3 < x ≤ 2'], { x: 500, y: 380, size: 84, o: 0 }), .3, .5);
+    show(M(p, ['x ≤ 4'], { x: 1100, y: 380, size: 84, o: 0 }), .6, .5);
+  }, { ask: done => quiz(BAND, [{
+    id: 'c-count', prompt: ['數一數，填入整數解的個數。'],
+    build: blanks([
+      { parts: ['−3 < x ≤ 2 的整數解有 ', { box: '5' }, ' 個'], why: '−3 不包含、2 包含：−2、−1、0、1、2，共 5 個。', hint: '−3 不包含，2 包含，從 −2 數到 2。',
+        fx: solWork([
+          { note: '−3 不包含，2 包含', m: ['−2, −1, 0, 1, 2'], ok: true },
+          { t: '共 5 個', c: COL.task },
+        ], { col: 0, of: 2 }) },
+      { parts: ['x ≤ 4 的正整數解有 ', { box: '4' }, ' 個'], why: '正整數從 1 開始，4 包含：1、2、3、4，共 4 個。', hint: '正整數從 1 開始；≤ 表示 4 也算。',
+        fx: solWork([
+          { note: '正整數從 1 開始，4 包含', m: ['1, 2, 3, 4'], ok: true },
+          { t: '共 4 個', c: COL.task },
+        ], { col: 1, of: 2 }) },
+    ]),
+  }], done) }],
+
+  ['wrap', '重點整理', (m) => {
+    const p = panel(0);
+    const items = [
+      ['不等式：含有不等號；一種未知數、一次的是一元一次不等式', 'w1', ['x + 2 ≥ 6'], SG],
+      ['至少、以上 → ≥；至多、不超過 → ≤；未滿、不到 → <', 'w2', ['5x + 3 ≤ 23'], VX],
+      ['能使不等式成立的數是解；空心圓不含、實心圓含', 'w3', ['−2 < x ≤ 3'], OK],
+    ];
+    items.forEach(([str, mark, ex, color], i) => {
+      const g = G(p, { x: -16, y: 190 + i * 210, o: 0 });
+      mk('circle', { cx: 160, cy: -12, r: 26, fill: color }, g);
+      T(g, String(i + 1), { x: 160, y: -1, size: 30, fill: '#fff', weight: 700, anchor: 'middle' });
+      T(g, str, { x: 210, size: 34, weight: 600 });
+      M(g, ex, { x: 210, y: 82, size: 50, fill: color, anchor: 'start' });
+      tw(g, { o: 1, x: 0 }, m(mark), .6);
+    });
+  }],
+
+  ['final1', '本節練習', () => { panel(0); }, { ask: done => quiz(SCREEN, [{
+    id: 'p-count', prompt: ['數一數整數解。'],
+    build: blanks([
+      { parts: ['−4 < x < 3 的整數解有 ', { box: '6' }, ' 個'], why: '兩端都不包含：−3、−2、−1、0、1、2，共 6 個。', hint: '−4 和 3 都不包含。',
+        fx: solWork([
+          { note: '−4 和 3 都不包含', m: ['−3, −2, −1, 0, 1, 2'], ok: true },
+          { t: '共 6 個', c: COL.task },
+        ], { col: 0, of: 2 }) },
+      { parts: ['−2 ≤ x ≤ 3 的所有整數解，總和是 ', { box: '3' }], why: '−2 + (−1) + 0 + 1 + 2 + 3 = 3。', hint: '兩端都包含，從 −2 加到 3。',
+        fx: solWork([
+          { note: '兩端都包含', m: ['−2, −1, 0, 1, 2, 3'] },
+          { note: '−2 和 2、−1 和 1 相加都是 0', m: ['(−2) + (−1) + 0 + 1 + 2 + 3 = 3'], ok: true },
+        ], { col: 1, of: 2 }) },
+    ]),
+  }], done, '本節練習 · 第 1 組，共 2 組') }],
+
+  ['final2', '本節練習', () => { panel(0); }, { ask: done => quiz(SCREEN, [{
+    id: 'p-write', prompt: ['下面哪一個列式是正確的？'],
+    build: choice([
+      ['「2x − 3 不大於 −5」：', $m('2x − 3 ≤ −5')],
+      ['「x + 7 至少是 10」：', $m('x + 7 > 10')],
+      ['「3x 未滿 12」：', $m('3x ≤ 12')],
+      ['「x 超過 4」：', $m('x ≥ 4')],
+    ], 0, '不大於就是小於或等於：2x − 3 ≤ −5。', [
+      null,
+      '至少是 10，可以等於 10：x + 7 ≥ 10。',
+      '未滿 12 不包含 12：3x < 12。',
+      '超過 4 不包含 4：x > 4。',
+    ]),
+  }], done, '本節練習 · 第 2 組，共 2 組') }],
+
+  ['finish', '完成', () => { panel(0); }, { ask: finishCard }],
+].map(([id, title, run, extra]) => ({ id, title, run, ...extra }));
+
+boot();
+</script>
+</body>
+</html>

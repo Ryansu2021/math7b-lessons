@@ -1,0 +1,473 @@
+<!doctype html>
+<html lang="zh-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>1-1 二元一次方程式 — 國中數學七下</title>
+<link rel="stylesheet" href="../lib/engine.css">
+<link rel="expect" href="#bar" blocking="render"><!-- hold the first frame until the player exists, so the page transition can run -->
+</head>
+<body>
+<script src="../lib/engine.js"></script>
+<script src="../solve.js?v=20261211a"></script>
+<script src="../meis.js?v=20261211a"></script>
+<link rel="stylesheet" href="../practice.css?v=20261211a">
+<script src="audio/zh-TW/timings.js"></script>
+<script>
+'use strict';
+// 1-1 二元一次方程式. Beat table and decisions: books/math7b/chapters/ch01.md.
+window.MEIS_BEATS = {};
+const CHAPTER = { number: 1, title: '1-1 二元一次方程式', minutes: 10, language: 'zh-TW' };
+Object.assign(TRANSLATIONS.zh, { chapterNumber: '七年級下學期 · 第 1 章', chapterComplete: '1-1 完成' });
+
+const VX = '#6b46c1';    // x terms
+const VY = '#1f6fc5';    // y terms
+const CT = '#137a73';    // constant terms
+const SG = COL.task;     // the step to watch: signs, brackets, the question
+const OK = '#2f8a4a';    // a pair that works
+
+/* ---------- chapter drawing helpers ---------- */
+const word = (p, str, x, y, { size = 34, fill = COL.chalk, anchor = 'middle', weight = 500, o = 0 } = {}) =>
+  T(p, str, { x, y, size, fill, anchor, weight, o });
+const showAll = (els, t0, step = .1) => els.forEach((e, i) => show(e, t0 + i * step, .4));
+const pill = (p, str, x, y, color, { size = 34, w } = {}) => {
+  const g = G(p, { o: 0 }), ww = w || str.length * size + 60;
+  mk('rect', { x: x - ww / 2, y: y - size * .95, width: ww, height: size * 1.6, rx: size * .8, fill: color }, g);
+  T(g, str, { x, y: y + size * .05, size, weight: 700, fill: '#fff', anchor: 'middle' });
+  return g;
+};
+// card text: every a/b in the string becomes a stacked fraction (the book never shows a slash fraction)
+const rt = str => str.split(/(−?\d+\/\d+)/).filter(Boolean).map(t => {
+  const f = t.match(/^(−?)(\d+)\/(\d+)$/);
+  return f ? $m(...(f[1] ? ['−'] : []), F(+f[2], +f[3])) : t;
+});
+// one line of maths, each token its own colour: items 'text' | { t, fill }; hidden until shown
+const row = (p, items, x, y, size = 64, anchor = 'start') => tokens(p, items, { x, y, size, anchor, o: 0 });
+const mid = (r, i, j = i) => (r[i]._px - r[i]._w / 2 + r[j]._px + r[j]._w / 2) / 2;
+const arc = (p, a, b, y, up, color, hgt = 70) => path(p, `M${a} ${y}Q${(a + b) / 2} ${y + (up ? -hgt : hgt)} ${b} ${y}`, { stroke: color, 'stroke-width': 3, fill: 'none' }, { d: 0 });
+// x = a and y = b side by side, x in purple, y in blue
+function pair(p, xv, yv, x, y, { size = 52, anchor = 'start' } = {}) {
+  return row(p, [{ t: 'x = ' + xv, fill: VX }, '   ', { t: 'y = ' + yv, fill: VY }], x, y, size, anchor);
+}
+const okMark = (p, x, y, t0) => draw(path(p, `M${x - 22} ${y - 18}L${x - 6} ${y}L${x + 26} ${y - 40}`, { stroke: OK, 'stroke-width': 7, fill: 'none', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, { d: 0 }), t0, .4);
+const cross = (p, x, y, t0) => draw(path(p, `M${x - 20} ${y - 40}L${x + 20} ${y}M${x + 20} ${y - 40}L${x - 20} ${y}`, { stroke: SG, 'stroke-width': 7, fill: 'none', 'stroke-linecap': 'round' }, { d: 0 }), t0, .4);
+function notebook(p, x, y) {
+  const g = G(p, { x, y, o: 0, s: .5 });
+  mk('rect', { x: -44, y: -60, width: 88, height: 120, rx: 8, fill: '#ece5fb', stroke: VX, 'stroke-width': 4 }, g);
+  mk('path', { d: 'M-26 -60V60', stroke: VX, 'stroke-width': 4 }, g);
+  mk('path', { d: 'M-10 -24H28M-10 0H28M-10 24H28', stroke: VX, 'stroke-width': 3, 'stroke-linecap': 'round', opacity: .6 }, g);
+  return g;
+}
+function pen(p, x, y) {
+  const g = G(p, { x, y, o: 0, s: .5, r: 18 });
+  mk('rect', { x: -13, y: -72, width: 26, height: 112, rx: 6, fill: '#e3eefb', stroke: VY, 'stroke-width': 4 }, g);
+  mk('path', { d: 'M-13 40L0 74L13 40Z', fill: '#e3eefb', stroke: VY, 'stroke-width': 4, 'stroke-linejoin': 'round' }, g);
+  mk('rect', { x: -13, y: -72, width: 26, height: 24, rx: 6, fill: VY }, g);
+  return g;
+}
+/* ---------- beats: [id, title, run(m, D), { ask }?] ---------- */
+const BEATS = [
+  ['intro', '1-1 二元一次方程式', (m, D) => {
+    const g = G(scene, { o: 0, y: 24 });
+    word(g, '七年級下學期 · 第 1 章', 800, 210, { size: 30, fill: COL.dim, o: 1 });
+    word(g, '1-1 二元一次方程式', 800, 310, { size: 90, weight: 600, o: 1 });
+    tw(g, { o: 1, y: 0 }, .2, 1.1, out);
+    const els = [g];
+    const nb = notebook(scene, 330, 520), pn = pen(scene, 560, 520);
+    pop(nb, m('story', .3)); pop(pn, m('story', 2.6));
+    const lx = M(scene, ['x 元'], { x: 330, y: 640, size: 40, fill: VX, o: 0 }), ly = M(scene, ['y 元'], { x: 560, y: 640, size: 40, fill: VY, o: 0 });
+    show(lx, m('story', 1), .4); show(ly, m('story', 3.3), .4); els.push(nb, pn, lx, ly);
+    const w1 = word(scene, '買 3 本、2 枝', 1060, 480, { size: 36, fill: COL.dim, weight: 600 });
+    show(w1, m('expr', .3), .4); els.push(w1);
+    const e = row(scene, [{ t: '3x', fill: VX }, ' + ', { t: '2y', fill: VY }, '  元'], 1060, 590, 84, 'middle');
+    showAll(e, m('expr', 2.4), .2); els.push(...e);
+    const q = pill(scene, '二元一次式：含兩種文字符號，每一種都是一次', 800, 790, SG, { size: 32 });
+    show(q, m('def', 1), .5); els.push(q);
+    els.forEach(x => hide(x, D - .7, .6));
+  }],
+
+  ['q1', '隨堂練習', () => {
+    const p = panel(0);
+    show(word(p, '蘋果一顆 x 元、橘子一顆 y 元', 800, 260, { size: 52 }), .3, .5);
+    show(word(p, '買 4 顆蘋果、6 顆橘子，再加購 2 元的袋子', 800, 370, { size: 52 }), .6, .5);
+  }, { ask: done => quiz(BAND, [{
+    id: 'c-write', prompt: ['蘋果一顆 x 元、橘子一顆 y 元。買 4 顆蘋果、6 顆橘子，再加購一個 2 元的袋子。用二元一次式表示總共要付的錢。'],
+    build: blanks([{ parts: [{ box: '4' }, 'x + ', { box: '6' }, 'y + ', { box: '2' }, ' 元'],
+      why: '4 顆蘋果 4x 元，6 顆橘子 6y 元，袋子 2 元：4x + 6y + 2。', hint: '4 顆蘋果是 4 × x，記成 4x；橘子也一樣。' }]),
+  }], done) }],
+
+  ['value', '代入求值', (m, D) => {
+    const p = panel(0);
+    const c = pair(p, '2', '−3', 1250, 200, { size: 48, anchor: 'middle' });
+    showAll(c, m('eq', 1.2), .2);
+    const A = row(p, [{ t: '3x', fill: VX }, ' − ', { t: '2y', fill: VY }, ' + ', { t: '4', fill: CT }], 340, 220);
+    showAll(A, m('eq', .3));
+    const B = row(p, ['= 3 × ', { t: '2', fill: VX }, ' − 2 × ', { t: '(−3)', fill: VY }, ' + 4'], 270, 370);
+    showAll(B, m('sub', .3), .4);
+    show(word(p, '負數要加括號', 1340, 360, { size: 32, fill: SG, weight: 700 }), m('sub', 3), .4);
+    const C = row(p, ['= ', { t: '6', fill: VX }, ' − ', { t: '(−6)', fill: VY }, ' + 4'], 270, 520);
+    showAll(C.slice(0, 2), m('mul', .3), .3); showAll(C.slice(2), m('mul', 1.8), .3);
+    const Dd = row(p, ['= 6 + 6 + 4 = ', { t: '16', fill: SG }], 270, 670);
+    showAll(Dd, m('ans', 1), .6);
+  }],
+
+  ['q2', '隨堂練習', () => {
+    const p = panel(0);
+    show(M(p, ['2x + 5y'], { x: 500, y: 380, size: 96, o: 0 }), .3, .5);
+    show(M(p, ['4y − x'], { x: 1100, y: 380, size: 96, o: 0 }), .6, .5);
+  }, { ask: done => quiz(BAND, [{
+    id: 'c-value', prompt: ['把 x、y 的值代入，求式子的值。'],
+    build: blanks([
+      { parts: ['當 x = −1、y = 2 時，2x + 5y = ', { box: '8' }], why: '2 × (−1) + 5 × 2 = −2 + 10 = 8。', hint: 'x 換成 (−1)、y 換成 2：2 × (−1) + 5 × 2。',
+      fx: solWork([
+        { note: '代入，負數加括號', m: ['2x + 5y = 2 × (−1) + 5 × 2'] },
+        ['= −2 + 10'],
+        { m: ['= 8'], ok: true },
+      ], { col: 0, of: 2 }) },
+      { parts: ['當 x = 3、y = −', F(1, 2), ' 時，4y − x = ', { box: '-5' }], why: rt('4 × (−1/2) − 3 = −2 − 3 = −5。'), hint: rt('4 × (−1/2) 先算：等於 −2。'),
+      fx: solWork([
+        { note: '代入，負數加括號', m: ['4y − x = 4 × (−', F(1, 2), ') − 3'] },
+        ['= −2 − 3'],
+        { m: ['= −5'], ok: true },
+      ], { col: 1, of: 2 }) },
+    ]),
+  }], done) }],
+
+  ['combine', '二元一次式的化簡', (m, D) => {
+    const p = panel(0);
+    const items = ['5x', ' + ', '3y', ' − 2x', ' + ', 'y', ' − 4'];
+    const A = row(p, items, 800, 250, 76, 'middle');
+    showAll(A, m('eq', .3));
+    const tint = (i, color, t0) => show(M(p, [items[i]], { x: A[i]._px, y: 250, size: 76, fill: color, o: 0 }), t0, .4);
+    tint(0, VX, m('x', 1)); tint(3, VX, m('x', 1));
+        draw(arc(p, mid(A, 0), mid(A, 3), 300, false, VX, 60), m('x', 3.5), .5);
+    show(word(p, 'x 的同類項', (mid(A, 0) + mid(A, 3)) / 2, 395, { size: 32, fill: VX, weight: 700 }), m('x', 3.8), .4);
+    tint(2, VY, m('y', .2)); tint(5, VY, m('y', .2));
+        draw(arc(p, mid(A, 2), mid(A, 5), 180, true, VY, 60), m('y', .8), .5);
+    show(word(p, 'y 的同類項', (mid(A, 2) + mid(A, 5)) / 2, 108, { size: 32, fill: VY, weight: 700 }), m('y', 1.1), .4);
+    tint(6, CT, m('c', .2));
+    show(word(p, '常數項', mid(A, 6), 395, { size: 32, fill: CT, weight: 700 }), m('c', .6), .4);
+    const B = row(p, ['= ', { t: '(5x − 2x)', fill: VX }, ' + ', { t: '(3y + y)', fill: VY }, ' − ', { t: '4', fill: CT }], 360, 530);
+    showAll(B, m('move', .3), .2);
+    const C = row(p, ['= ', { t: '3x', fill: VX }, ' + ', { t: '4y', fill: VY }, ' − ', { t: '4', fill: CT }], 360, 670);
+    showAll(C.slice(0, 2), m('ans', .8), .3); showAll(C.slice(2, 4), m('ans', 3), .3); showAll(C.slice(4), m('ans', 5), .3);
+    show(pill(p, 'x 項和 y 項不是同類項，不能合併', 800, 810, SG, { size: 30 }), m('not', .3), .5);
+  }],
+
+  ['q3', '隨堂練習', () => {
+    const p = panel(0);
+    show(M(p, ['4x − 3y + 2 − x + 7y'], { x: 800, y: 380, size: 90, o: 0 }), .3, .5);
+  }, { ask: done => quiz(BAND, [{
+    id: 'c-combine', prompt: ['化簡 ', $m('4x − 3y + 2 − x + 7y'), '，合併同類項後填入係數和常數項。'],
+    build: blanks([{ parts: ['原式 = ', { box: '3' }, 'x + ', { box: '4' }, 'y + ', { box: '2' }],
+      why: 'x 項 4x − x = 3x，y 項 −3y + 7y = 4y，常數項 2：3x + 4y + 2。', hint: '−x 的係數是 −1；−3y 和 7y 是同類項。',
+      fx: solWork([
+        { note: '同類項放在一起', m: ['4x − 3y + 2 − x + 7y = (4x − x) + (−3y + 7y) + 2'] },
+        { m: ['= 3x + 4y + 2'], ok: true },
+      ]) }]),
+  }], done) }],
+
+  ['paren', '去括號', (m, D) => {
+    const p = panel(0);
+    const A = row(p, [{ t: '−', fill: SG }, '(x − 4y + 5)'], 380, 200);
+    showAll(A, m('neg', .3));
+    show(word(p, '括號前是負號：每一項都變號', 1180, 190, { size: 30, fill: SG, weight: 700 }), m('neg', 2), .4);
+    const B = row(p, ['= ', { t: '−x', fill: VX }, ' + ', { t: '4y', fill: VY }, ' − ', { t: '5', fill: CT }], 320, 340);
+    showAll(B, m('neg', 6.4), .3);
+    const C = row(p, [{ t: '3', fill: SG }, '(', '2x', ' − y', ')'], 380, 590);
+    showAll(C, m('dist', .3), .05);
+    draw(arc(p, C[0]._px + 10, C[2]._px, 525, true, SG, 60), m('dist', 3.4), .4);
+    draw(arc(p, C[0]._px + 10, C[3]._px + C[3]._w * .3, 525, true, SG, 110), m('dist', 4), .4);
+    show(word(p, '分配律：每一項都要乘', 1180, 580, { size: 30, fill: SG, weight: 700 }), m('dist', 2.4), .4);
+    const Dd = row(p, ['= ', { t: '6x', fill: VX }, ' − ', { t: '3y', fill: VY }], 320, 730);
+    showAll(Dd, m('ans', .3), .3);
+  }],
+
+  ['combo', '綜合練習', (m, D) => {
+    const p = panel(0);
+    const A = row(p, ['(3x − 2y + 1) ', { t: '− 2', fill: SG }, '(x − 4y + 3)'], 200, 200, 58);
+    showAll(A, m('eq', .3), .3);
+    const B = row(p, ['= 3x − 2y + 1 ', { t: '− 2x + 8y − 6', fill: SG }], 150, 340, 58);
+    showAll(B, m('open', .3), 1.4);
+    show(pill(p, '先去括號', 1330, 330, SG, { size: 30 }), m('open', .2), .4);
+    const C = row(p, ['= ', { t: '(3x − 2x)', fill: VX }, ' + ', { t: '(−2y + 8y)', fill: VY }, ' + ', { t: '(1 − 6)', fill: CT }], 150, 480, 58);
+    showAll(C, m('group', .3), .3);
+    show(pill(p, '再合併同類項', 1330, 620, SG, { size: 30 }), m('group', .2), .4);
+    const Dd = row(p, ['= ', { t: 'x', fill: VX }, ' + ', { t: '6y', fill: VY }, ' − ', { t: '5', fill: CT }], 150, 620, 58);
+    showAll(Dd.slice(0, 2), m('ans', .3), .3); showAll(Dd.slice(2, 4), m('ans', 2), .3); showAll(Dd.slice(4), m('ans', 4.2), .3);
+  }],
+
+  ['q4', '隨堂練習', () => {
+    const p = panel(0);
+    show(M(p, ['2(3x + y) − (x − 4y)'], { x: 800, y: 380, size: 96, o: 0 }), .3, .5);
+  }, { ask: done => quiz(BAND, [{
+    id: 'c-simplify', prompt: ['化簡 ', $m('2(3x + y) − (x − 4y)'), '，先去括號，再合併同類項。'],
+    build: blanks([{ parts: ['原式 = ', { box: '5' }, 'x + ', { box: '6' }, 'y'],
+      why: '2(3x + y) = 6x + 2y，−(x − 4y) = −x + 4y；合起來 5x + 6y。', hint: '−(x − 4y) 去括號，每一項變號：−x + 4y。',
+      fx: solWork([
+        { note: '去括號', m: ['2(3x + y) − (x − 4y) = 6x + 2y − x + 4y'] },
+        { note: '同類項放在一起', m: ['= (6x − x) + (2y + 4y)'] },
+        { m: ['= 5x + 6y'], ok: true },
+      ]) }]),
+  }], done) }],
+
+  ['equation', '二元一次方程式', (m, D) => {
+    const p = panel(0);
+    show(word(p, '3 本筆記本和 2 枝原子筆，一共 110 元', 800, 200, { size: 44, weight: 600 }), m('story', .3), .5);
+    const E = row(p, [{ t: '3x', fill: VX }, ' + ', { t: '2y', fill: VY }, ' = ', { t: '110', fill: CT }], 800, 380, 96, 'middle');
+    showAll(E, m('eq', .3), .25);
+    show(pill(p, '二元一次方程式：含兩種未知數、次數都是一次的等式', 800, 540, SG, { size: 32 }), m('def', .5), .5);
+    show(M(p, ['3x + 2y'], { x: 470, y: 700, size: 60, o: 0 }), m('not', .3), .4);
+    show(word(p, '沒有等號：二元一次式', 470, 780, { size: 30, fill: COL.dim, weight: 700 }), m('not', 1.4), .4);
+    show(M(p, ['3x + 2 = 11'], { x: 1010, y: 700, size: 60, o: 0 }), m('not', 3.6), .4);
+    show(word(p, '只有 x：一元一次方程式', 1010, 780, { size: 30, fill: COL.dim, weight: 700 }), m('not', 4.6), .4);
+  }],
+
+  ['q5', '隨堂練習', () => {
+    const p = panel(0);
+    show(word(p, '全票一張 x 元、優待票一張 y 元', 800, 260, { size: 52 }), .3, .5);
+    show(word(p, '買 2 張全票、3 張優待票，付 1000 元找回 70 元', 800, 370, { size: 48 }), .6, .5);
+  }, { ask: done => quiz(BAND, [{
+    id: 'c-equation', prompt: ['電影票全票一張 x 元、優待票一張 y 元。買 2 張全票、3 張優待票，付 1000 元找回 70 元。列出二元一次方程式。'],
+    build: blanks([{ parts: [{ box: '2' }, 'x + ', { box: '3' }, 'y = ', { box: '930' }],
+      why: '票錢 2x + 3y 元，付 1000 元找回 70 元，所以票錢是 1000 − 70 = 930 元：2x + 3y = 930。', hint: '付的錢減掉找回的錢，就是票錢。',
+      fx: solWork([
+        { note: '付的錢 − 票錢 = 找回的錢', m: ['1000 − (2x + 3y) = 70'] },
+        { note: '票錢 = 付的錢 − 找回的錢', m: ['2x + 3y = 1000 − 70'] },
+        { m: ['2x + 3y = 930'], ok: true },
+      ]) }]),
+  }], done) }],
+
+  ['solution', '方程式的解', (m, D) => {
+    const p = panel(0);
+    const E = row(p, [{ t: '3x', fill: VX }, ' + ', { t: '2y', fill: VY }, ' = 110'], 800, 160, 64, 'middle');
+    showAll(E, m('eq', .2), .1);
+    const L = [['30', '10', ['3 × 30 + 2 × 10 = 90 + 20 = ', { t: '110', fill: OK }], 'a', true],
+               ['20', '25', ['3 × 20 + 2 × 25 = 60 + 50 = ', { t: '110', fill: OK }], 'b', true],
+               ['10', '35', ['3 × 10 + 2 × 35 = 30 + 70 = ', { t: '100', fill: SG }], 'c', false]];
+    L.forEach(([xv, yv, work, k, good], i) => {
+      const y = 320 + i * 140, t0 = m(k, .2);
+      showAll(pair(p, xv, yv, 130, y, { size: 46 }), t0, .2);
+      const w = row(p, work, 560, y, 46);
+      showAll(w.slice(0, 1), t0 + 1.6, .3); showAll(w.slice(1), t0 + (i === 0 ? 5.5 : 3.5), .3);
+      good ? okMark(p, 1330, y + 4, t0 + (i === 0 ? 6.2 : 4.2)) : cross(p, 1330, y + 4, t0 + 4.2);
+    });
+    show(pill(p, '使等號兩邊相等的一組 x、y 的值：方程式的一組解', 800, 760, SG, { size: 32 }), m('def', .6), .5);
+  }],
+
+  ['q6', '隨堂練習', () => { panel(0); }, { ask: done => quiz(SCREEN, [{
+    id: 'c-root', prompt: ['下面哪一組 x、y 的值，是方程式 2x − 3y = 7 的解？'],
+    build: choice([
+      [$m('x = 5'), '、', $m('y = 2')],
+      [$m('x = −1'), '、', $m('y = 3')],
+      [$m('x = 2'), '、', $m('y = −1')],
+      [$m('x = 1'), '、', $m('y = 2')],
+    ], 2, '代入：2 × 2 − 3 × (−1) = 4 + 3 = 7，等號兩邊相等。', [
+      '2 × 5 − 3 × 2 = 10 − 6 = 4，不等於 7。',
+      '2 × (−1) − 3 × 3 = −2 − 9 = −11，不等於 7。',
+      null,
+      '2 × 1 − 3 × 2 = 2 − 6 = −4，不等於 7。',
+    ], solWork([
+        { note: '代入 x = 2、y = −1', m: ['2x − 3y = 2 × 2 − 3 × (−1)'] },
+        ['= 4 + 3'],
+        { m: ['= 7'], ok: true },
+        { t: '左邊 = 右邊，所以是方程式的一組解', c: COL.task },
+      ])),
+  }], done) }],
+
+  ['find', '找出方程式的解', (m, D) => {
+    const p = panel(0);
+    const E = row(p, [{ t: '2x', fill: VX }, ' + ', { t: 'y', fill: VY }, ' = 8'], 560, 150, 64, 'middle');
+    showAll(E, m('eq', .2), .1);
+    const lines = [
+      ['x0', [{ t: 'x = 0', fill: VX }], ['2 × 0 + y = 8'], [{ t: 'y = 8', fill: VY }], 0],
+      ['x1', [{ t: 'x = 1', fill: VX }], ['2 + y = 8'], [{ t: 'y = 6', fill: VY }], 0],
+      ['y', [{ t: 'y = 4', fill: VY }], ['2x + 4 = 8'], [{ t: 'x = 2', fill: VX }], 1.5],
+    ];
+    lines.forEach(([k, a, b, c, d], i) => {
+      const y = 290 + i * 130, t0 = m(k, d);
+      show(M(p, a.map(o => o.t), { x: 120, y, size: 46, anchor: 'start', fill: a[0].fill, o: 0 }), t0, .4);
+      show(word(p, '→', 300, y - 4, { size: 40, fill: COL.dim }), t0 + .4, .3);
+      show(M(p, b, { x: 350, y, size: 46, anchor: 'start', o: 0 }), t0 + .6, .4);
+      show(word(p, '→', 700, y - 4, { size: 40, fill: COL.dim }), t0 + 1.4, .3);
+      show(M(p, c.map(o => o.t), { x: 750, y, size: 46, anchor: 'start', fill: c[0].fill, o: 0 }), t0 + 1.6, .4);
+    });
+    // a vertical table: header x | y, then one row per solution
+    const vals = [['0', '8', 'x0'], ['1', '6', 'x1'], ['3', '2', 'table'], ['−1', '10', 'table'], ['2', '4', 'y']];
+    const x0 = 1040, y0 = 190, cw = 150, rh = 70;
+    const gr = G(p, { o: 0 });
+    mk('rect', { x: x0, y: y0, width: cw * 2, height: rh * 7, rx: 10, fill: '#fff', stroke: COL.faint, 'stroke-width': 2 }, gr);
+    for (let i = 1; i < 7; i++) mk('path', { d: `M${x0} ${y0 + i * rh}H${x0 + 2 * cw}`, stroke: COL.faint, 'stroke-width': i === 1 ? 3 : 1.5 }, gr);
+    mk('path', { d: `M${x0 + cw} ${y0}V${y0 + 7 * rh}`, stroke: COL.faint, 'stroke-width': 2 }, gr);
+    show(gr, m('x0', .1), .4);
+    show(M(p, ['x'], { x: x0 + cw / 2, y: y0 + rh / 2 + 16, size: 44, fill: VX, o: 0 }), m('x0', .2), .4);
+    show(M(p, ['y'], { x: x0 + cw * 1.5, y: y0 + rh / 2 + 16, size: 44, fill: VY, o: 0 }), m('x0', .2), .4);
+    vals.forEach(([a, b, k], i) => {
+      const cy = y0 + (i + 1.5) * rh + 16, t0 = m(k, k === 'table' ? (i === 2 ? .3 : 2.2) : (k === 'y' ? 3.6 : 2));
+      show(M(p, [a], { x: x0 + cw / 2, y: cy, size: 44, fill: VX, o: 0 }), t0, .4);
+      show(M(p, [b], { x: x0 + cw * 1.5, y: cy, size: 44, fill: VY, o: 0 }), t0 + .3, .4);
+    });
+    show(M(p, ['⋯'], { x: x0 + cw / 2, y: y0 + 6.5 * rh + 16, size: 44, fill: COL.dim, o: 0 }), m('inf', .3), .4);
+    show(M(p, ['⋯'], { x: x0 + cw * 1.5, y: y0 + 6.5 * rh + 16, size: 44, fill: COL.dim, o: 0 }), m('inf', .3), .4);
+    show(pill(p, '一個二元一次方程式有無限多組解', 500, 740, SG, { size: 32 }), m('inf', 2), .5);
+  }],
+
+  ['q7', '隨堂練習', () => {
+    const p = panel(0);
+    show(M(p, ['3x − y = 5'], { x: 800, y: 380, size: 110, o: 0 }), .3, .5);
+  }, { ask: done => quiz(BAND, [{
+    id: 'c-find', prompt: ['x、y 的值都要是方程式 3x − y = 5 的解，填入適當的數。'],
+    build: blanks([
+      { parts: ['x = 2 時，y = ', { box: '1' }], why: '6 − y = 5，y = 1。', hint: '把 x = 2 代入：3 × 2 − y = 5。',
+      fx: solWork([
+        { note: '代入 x = 2', m: ['3 × 2 − y = 5'] },
+        ['6 − y = 5'],
+        { m: ['y = 1'], ok: true },
+      ], { col: 0, of: 3 }) },
+      { parts: ['x = −1 時，y = ', { box: '-8' }], why: '−3 − y = 5，−y = 8，y = −8。', hint: '把 x = −1 代入：3 × (−1) − y = 5。',
+      fx: solWork([
+        { note: '代入 x = −1', m: ['−3 − y = 5'] },
+        ['−y = 8'],
+        { m: ['y = −8'], ok: true },
+      ], { col: 1, of: 3 }) },
+      { parts: ['y = 4 時，x = ', { box: '3' }], why: '3x − 4 = 5，3x = 9，x = 3。', hint: '把 y = 4 代入：3x − 4 = 5。',
+      fx: solWork([
+        { note: '代入 y = 4', m: ['3x − 4 = 5'] },
+        ['3x = 9'],
+        { m: ['x = 3'], ok: true },
+      ], { col: 2, of: 3 }) },
+    ]),
+  }], done) }],
+
+  ['integer', '整數解', (m, D) => {
+    const p = panel(0);
+    const g = G(p, { o: 0 });
+    mk('rect', { x: 120, y: 70, width: 1360, height: 90, rx: 18, fill: '#fff', stroke: COL.faint, 'stroke-width': 2 }, g);
+    mk('rect', { x: 120, y: 70, width: 10, height: 90, rx: 5, fill: SG }, g);
+    T(g, '每盒 50 元的餅乾買 x 盒、每瓶 30 元的飲料買 y 瓶，共 310 元，兩種都要買。', { x: 160, y: 127, size: 32, weight: 500 });
+    show(g, m('eq', .3), .5);
+    show(M(p, ['50x + 30y = 310'], { x: 140, y: 260, size: 54, anchor: 'start', o: 0 }), m('simp', .3), .4);
+    show(word(p, '兩邊 ÷ 10', 650, 250, { size: 32, fill: COL.dim, weight: 700 }), m('simp', 2.5), .3);
+    show(word(p, '→', 760, 254, { size: 44, fill: COL.dim }), m('simp', 2.8), .3);
+    const E = row(p, [{ t: '5x', fill: VX }, ' + ', { t: '3y', fill: VY }, ' = 31'], 820, 260, 54);
+    showAll(E, m('simp', 3.4), .1);
+    const xs = [1, 2, 3, 4, 5, 6, 7], ys = [F(26, 3), '7', F(16, 3), F(11, 3), '2', F(1, 3), ['−', F(4, 3)]];
+    const ok = [false, true, false, false, true, false, false];
+    const x0 = 140, y0 = 330, lw = 150, cw = 165, rh = [80, 110, 80];
+    const gr = G(p, { o: 0 });
+    const H = rh.reduce((a, b) => a + b);
+    mk('rect', { x: x0, y: y0, width: lw + cw * 7, height: H, rx: 10, fill: '#fff', stroke: COL.faint, 'stroke-width': 2 }, gr);
+    mk('path', { d: `M${x0} ${y0 + rh[0]}H${x0 + lw + cw * 7}M${x0} ${y0 + rh[0] + rh[1]}H${x0 + lw + cw * 7}`, stroke: COL.faint, 'stroke-width': 1.5 }, gr);
+    for (let j = 0; j < 7; j++) mk('path', { d: `M${x0 + lw + j * cw} ${y0}V${y0 + H}`, stroke: COL.faint, 'stroke-width': j ? 1.5 : 2.5 }, gr);
+    show(gr, m('table', .2), .4);
+    const cy = [y0 + 56, y0 + rh[0] + 70, y0 + rh[0] + rh[1] + 54];
+    show(M(p, ['x'], { x: x0 + lw / 2, y: cy[0], size: 44, fill: VX, o: 0 }), m('table', .3), .4);
+    show(M(p, ['y'], { x: x0 + lw / 2, y: cy[1], size: 44, fill: VY, o: 0 }), m('table', .3), .4);
+    show(word(p, '整數？', x0 + lw / 2, cy[2] - 6, { size: 30, fill: SG, weight: 700 }), m('check', .2), .4);
+    xs.forEach((x, j) => {
+      const cx = x0 + lw + j * cw + cw / 2, t0 = m('table', 2.6 + j * .5);
+      show(M(p, [String(x)], { x: cx, y: cy[0], size: 44, fill: VX, o: 0 }), t0, .3);
+      show(M(p, Array.isArray(ys[j]) ? ys[j] : [ys[j]], { x: cx, y: cy[1], size: 44, fill: ok[j] ? VY : COL.dim, o: 0 }), t0 + .2, .3);
+      const t1 = m('check', j === 6 ? 4 : .6 + j * .25);
+      if (ok[j]) {
+        const ring = G(p, { o: 0 }); mk('circle', { cx, cy: cy[2] - 14, r: 22, fill: 'none', stroke: OK, 'stroke-width': 5 }, ring); show(ring, t1, .3);
+      } else cross(p, cx, cy[2] + 6, t1);
+    });
+    show(word(p, '負數', x0 + lw + 6.5 * cw, cy[2] + 58, { size: 26, fill: SG, weight: 700 }), m('check', 4.2), .3);
+    show(pill(p, 'x = 2、y = 7：2 盒 7 瓶', 500, 790, OK, { size: 30, w: 460 }), m('ans', .8), .5);
+    show(pill(p, 'x = 5、y = 2：5 盒 2 瓶', 1040, 790, OK, { size: 30, w: 460 }), m('ans', 2.6), .5);
+  }],
+
+  ['q8', '隨堂練習', () => { panel(0); }, { ask: done => quiz(SCREEN, [{
+    id: 'c-integer', prompt: ['每張 20 元的卡片買 x 張、每張 30 元的卡片買 y 張，一共 180 元，兩種卡片都要買。共有幾種買法？'],
+    build: choice([['1 種'], ['2 種'], ['3 種'], ['4 種']], 1,
+      '20x + 30y = 180，也就是 2x + 3y = 18；兩種都要買，只有 x = 6、y = 2 和 x = 3、y = 4 兩種。', [
+      '再找找看：y = 2 和 y = 4 都可以。',
+      null,
+      'x 或 y 等於 0 表示沒買那一種卡片，不合題意。',
+      'x = 9、y = 0 和 x = 0、y = 6 都有一種卡片沒買，不合題意。',
+    ], solWork([
+        { note: '兩邊同除以 10', m: ['20x + 30y = 180  →  2x + 3y = 18'] },
+        { note: 'y = 2 代入', m: ['2x = 18 − 6 = 12,   x = 6'] },
+        { note: 'y = 4 代入', m: ['2x = 18 − 12 = 6,   x = 3'] },
+        { t: 'y = 1、3、5 時 x 不是整數；y = 6 時 x = 0，不合', c: COL.dim },
+        { t: '所以共有 2 種買法', c: COL.task },
+      ])),
+  }], done) }],
+
+  ['wrap', '重點整理', (m) => {
+    const p = panel(0);
+    const items = [
+      ['二元一次式：含兩種文字符號，每種都是一次；代入時負數加括號', 'w1', ['3x − 2y + 4 = 3 × 2 − 2 × (−3) + 4 = 16'], SG],
+      ['先去括號，再合併同類項；x 項和 y 項不能合併', 'w2', ['−(x − 4y + 5) = −x + 4y − 5'], VX],
+      ['使方程式兩邊相等的 x、y 是一組解；一般有無限多組', 'w3', ['2x + y = 8      x = 1   y = 6'], VY],
+    ];
+    items.forEach(([str, mark, ex, color], i) => {
+      const g = G(p, { x: -16, y: 190 + i * 210, o: 0 });
+      mk('circle', { cx: 160, cy: -12, r: 26, fill: color }, g);
+      T(g, String(i + 1), { x: 160, y: -1, size: 30, fill: '#fff', weight: 700, anchor: 'middle' });
+      T(g, str, { x: 210, size: 34, weight: 600 });
+      M(g, ex, { x: 210, y: 82, size: 50, fill: color, anchor: 'start' });
+      tw(g, { o: 1, x: 0 }, m(mark), .6);
+    });
+  }],
+
+  ['final1', '本節練習', () => { panel(0); }, { ask: done => quiz(SCREEN, [{
+    id: 'p-value', prompt: ['計算下面兩題；答案可以是負數。'],
+    build: blanks([
+      { parts: ['當 x = −2、y = 3 時，5x − 2y + 1 = ', { box: '-15' }], why: '5 × (−2) − 2 × 3 + 1 = −10 − 6 + 1 = −15。', hint: '負數要加括號：5 × (−2)。',
+      fx: solWork([
+        { note: '代入，負數加括號', m: ['5 × (−2) − 2 × 3 + 1'] },
+        ['= −10 − 6 + 1'],
+        { m: ['= −15'], ok: true },
+      ], { col: 0, of: 2 }) },
+      { parts: ['2(x − 3y) − (4x − y − 2) = ', { box: '-2' }, 'x + ', { box: '-5' }, 'y + ', { box: '2' }], why: '2x − 6y − 4x + y + 2 = −2x − 5y + 2。', hint: '−(4x − y − 2) 去括號，每一項變號：−4x + y + 2。',
+      fx: solWork([
+        { note: '去括號', m: ['2x − 6y − 4x + y + 2'] },
+        { note: '同類項放在一起', m: ['= (2x − 4x) + (−6y + y) + 2'] },
+        { m: ['= −2x − 5y + 2'], ok: true },
+      ], { col: 1, of: 2 }) },
+    ]),
+  }], done, '本節練習 · 第 1 組，共 3 組') }],
+
+  ['final2', '本節練習', () => { panel(0); }, { ask: done => quiz(SCREEN, [{
+    id: 'p-solve', prompt: ['把已知的值代入方程式，求出未知的數。'],
+    build: blanks([
+      { parts: ['x = 3、y = a 是 2x − 3y = 12 的一組解，a = ', { box: '-2' }], why: '6 − 3a = 12，−3a = 6，a = −2。', hint: '把 x = 3、y = a 代入：2 × 3 − 3a = 12。',
+      fx: solWork([
+        { note: '代入 x = 3、y = a', m: ['2 × 3 − 3a = 12'] },
+        ['6 − 3a = 12'],
+        ['−3a = 6'],
+        { m: ['a = −2'], ok: true },
+      ], { col: 0, of: 2 }) },
+      { parts: ['x + 2y = 6 中，x = −2 時，y = ', { box: '4' }], why: '−2 + 2y = 6，2y = 8，y = 4。', hint: '把 x = −2 代入：−2 + 2y = 6。',
+      fx: solWork([
+        { note: '代入 x = −2', m: ['−2 + 2y = 6'] },
+        ['2y = 8'],
+        { m: ['y = 4'], ok: true },
+      ], { col: 1, of: 2 }) },
+    ]),
+  }], done, '本節練習 · 第 2 組，共 3 組') }],
+
+  ['final3', '本節練習', () => { panel(0); }, { ask: done => quiz(SCREEN, [{
+    id: 'p-which', prompt: ['下面哪一個是二元一次方程式？'],
+    build: choice([
+      [$m('x + y² = 5')],
+      [$m('3x − 2y = 7')],
+      [$m('2x + 5 = 9')],
+      [$m('4x + 3y')],
+    ], 1, '3x − 2y = 7 有兩種未知數，次數都是一次，而且是等式。', [
+      'y² 是二次，不是一次。',
+      null,
+      '只有一種未知數 x，是一元一次方程式。',
+      '沒有等號，是二元一次式，不是方程式。',
+    ]),
+  }], done, '本節練習 · 第 3 組，共 3 組') }],
+
+  ['finish', '完成', () => { panel(0); }, { ask: finishCard }],
+].map(([id, title, run, extra]) => ({ id, title, run, ...extra }));
+
+boot();
+</script>
+</body>
+</html>
